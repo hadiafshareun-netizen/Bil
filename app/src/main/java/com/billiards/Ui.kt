@@ -1,0 +1,45 @@
+package com.billiards
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.widget.Button
+
+object Ui {
+    fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density).toInt()
+
+    fun button(c: Context, text: String, c1: Int, c2: Int): Button {
+        val b = Button(c)
+        b.text = text
+        b.setTextColor(Color.WHITE)
+        b.textSize = 18f
+        b.isAllCaps = false
+        b.typeface = Typeface.DEFAULT_BOLD
+        val g = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(c1, c2))
+        g.cornerRadius = dp(c, 28).toFloat()
+        b.background = g
+        b.setPadding(dp(c, 24), dp(c, 12), dp(c, 24), dp(c, 12))
+        b.stateListAnimator = null
+        return b
+    }
+
+    fun background(): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF071B33.toInt(), 0xFF0B5A3C.toInt()))
+
+    @Suppress("DEPRECATION")
+    fun fullscreen(a: Activity) {
+        a.window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+    }
+
+    fun version(c: Context): String = try {
+        c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
+    } catch (e: Exception) { "" }
+}
