@@ -73,6 +73,20 @@ class GameView(
     private var lastAimMsg = ""
     var cueSkin: Profile.Item = Profile.cues[0]
     var tableSkin: Profile.Item = Profile.tables[0]
+    var tableBmp: Bitmap? = null
+    var tableCal: FloatArray? = null
+    var cueBmp: Bitmap? = null
+    // ابعاد تصویر میز در واحد منطقی (نسبت به گوشه جیب بالا-چپ)
+    private var imgL = 0f
+    private var imgT = 0f
+    private var imgW = 0f
+    private var imgH = 0f
+    private var railL = 90f
+    private var railT = 90f
+    private var railR = 90f
+    private var railB = 90f
+    private var lastW = 0
+    private var lastH = 0
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -80,6 +94,7 @@ class GameView(
         typeface = Typeface.DEFAULT_BOLD
     }
     private val path = Path()
+    private val dstR = RectF()
 
     private val COLORS = intArrayOf(
         0xFFF6F6F0.toInt(), 0xFFFFC107.toInt(), 0xFF1E5BD6.toInt(), 0xFFE53935.toInt(),
@@ -87,13 +102,33 @@ class GameView(
     )
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        lastW = w; lastH = h
+        relayout()
+    }
+
+    /** بعد از تعیین ظاهر میز هم صدا زده می‌شود */
+    fun relayout() {
+        val w = lastW
+        val h = lastH
+        if (w == 0 || h == 0) return
+        val cal = tableCal
+        if (tableBmp != null && cal != null) {
+            imgW = T.W / (cal[2] - cal[0])
+            imgH = T.H / (cal[3] - cal[1])
+            imgL = -cal[0] * imgW
+            imgT = -cal[1] * imgH
+            railL = -imgL; railT = -imgT
+            railR = imgW - railL - T.W; railB = imgH - railT - T.H
+        } else {
+            railL = rail; railT = rail; railR = rail; railB = rail
+        }
         top = h * 0.16f
-        val tw = T.W + 2 * rail
-        val th = T.H + 2 * rail
+        val tw = T.W + railL + railR
+        val th = T.H + railT + railB
         scale = min(w / tw, (h - top) / th)
-        ox = (w - tw * scale) / 2 + rail * scale
-        oy = top + ((h - top) - th * scale) / 2 + rail * scale
-        val margin = w - (ox + (T.W + rail) * scale)
+        ox = (w - tw * scale) / 2 + railL * scale
+        oy = top + ((h - top) - th * scale) / 2 + railT * scale
+        val margin = w - (ox + (T.W + railR) * scale)
         wgR = min(h * 0.12f, margin * 0.42f).coerceAtLeast(36f)
         wgX = if (margin >= wgR * 2.2f) w - margin / 2f else w - wgR - 10f
         wgY = h * 0.64f
@@ -400,6 +435,32 @@ class GameView(
     }
 
     private fun drawTable(c: Canvas) {
+        val tb = tableBmp
+        if (tb != null) {
+            p.reset(); p.isAntiAlias = true; p.isFilterBitmap = true
+            dstR.set(imgL, imgT, imgL + imgW, imgT + imgH)
+            c.drawBitmap(tb, null, dstR, p)
+            // خط و نقطه‌های خیلی کم‌رنگ
+            p.isFilterBitmap = false
+            p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = 0x22FFFFFF
+            c.drawLine(T.W * 0.25f, 40f, T.W * 0.25f, T.H - 40f, p)
+            p.style = Paint.Style.FILL
+            c.drawCircle(T.W * 0.25f, T.H / 2, 6f, p)
+            c.drawCircle(T.W * 0.70f, T.H / 2, 6f, p)
+            val pulse2 = 0.5f + 0.5f * sin(tAnim * 5f)
+            for ((i, pk) in game.pockets.withIndex()) {
+                if (i == game.calledPocket) {
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 10f
+                    p.color = Color.argb((140 + 110 * pulse2).toInt(), 255, 214, 0)
+                    c.drawCircle(pk[0], pk[1], T.PR * (1.05f + 0.25f * pulse2), p)
+                } else if (needsCall() && game.calledPocket == -1) {
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 5f
+                    p.color = Color.argb((60 + 90 * pulse2).toInt(), 255, 255, 255)
+                    c.drawCircle(pk[0], pk[1], T.PR * 1.1f, p)
+                }
+            }
+            return
+        }
         p.reset(); p.isAntiAlias = true
         p.shader = LinearGradient(
             -rail, -rail, T.W + rail, T.H + rail,
@@ -539,6 +600,19 @@ class GameView(
         val back = T.R + 16f + pw * 320f
         val sx = cue.x - dx * back
         val sy = cue.y - dy * back
+        val cb = cueBmp
+        if (!remote && cb != null) {
+            val len = 1500f
+            val cw = len * 0.042f
+            c.save()
+            c.translate(sx, sy)
+            c.rotate(Math.toDegrees(atan2(dx, -dy).toDouble()).toFloat())
+            dstR.set(-cw / 2, 0f, cw / 2, len)
+            p.reset(); p.isAntiAlias = true; p.isFilterBitmap = true
+            c.drawBitmap(cb, null, dstR, p)
+            c.restore()
+            return
+        }
         p.reset(); p.isAntiAlias = true
         p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = 18f
         p.color = if (remote) 0xFFB0BEC5.toInt() else cueSkin.c1

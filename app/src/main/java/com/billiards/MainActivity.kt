@@ -7,7 +7,10 @@ import android.os.Bundle
 import android.text.InputFilter
 import android.util.Log
 import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.Spinner
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -45,6 +48,9 @@ class MainActivity : Activity() {
             }
             override fun onProfile() { askName() }
             override fun onStore() { startActivity(Intent(this@MainActivity, StoreActivity::class.java)) }
+            override fun onInventory() {
+                startActivity(Intent(this@MainActivity, StoreActivity::class.java).putExtra("inv", true))
+            }
         })
         setContentView(home)
 
@@ -80,15 +86,38 @@ class MainActivity : Activity() {
         parent.addView(rg)
     }
 
+    private fun pickSpinner(parent: LinearLayout, label: String, items: List<Profile.Item>, key: String) {
+        val prefs = getSharedPreferences("b", MODE_PRIVATE)
+        val owned = items.filter { Profile.owned(prefs, it.id) }
+        val tv = TextView(this)
+        tv.text = label
+        tv.textSize = 16f
+        tv.setPadding(0, 24, 0, 8)
+        parent.addView(tv)
+        val sp = Spinner(this)
+        sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, owned.map { it.name })
+        val cur = prefs.getString(key, items[0].id)
+        sp.setSelection(max(0, owned.indexOfFirst { it.id == cur }))
+        sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(a: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                prefs.edit().putString(key, owned[pos].id).apply()
+            }
+            override fun onNothingSelected(a: AdapterView<*>?) { }
+        }
+        parent.addView(sp)
+    }
+
     private fun settingsDialog(title: String, go: () -> Unit) {
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.layoutDirection = View.LAYOUT_DIRECTION_RTL
         col.setPadding(48, 8, 48, 8)
+        pickSpinner(col, "میز بازی (از کمد من)", Profile.tables, "tab")
+        pickSpinner(col, "چوب بیلیارد (از کمد من)", Profile.cues, "cue")
         val times = intArrayOf(0, 5, 10, 15)
         radioGroup(col, "حالت بازی", listOf("ساده", "حرفه‌ای (چرخش توپ، انتخاب جیب توپ ۸، قوانین کامل)"),
-            if (prefs.getBoolean("pro", false)) 1 else 0) { i ->
+            if (prefs.getBoolean("pro", true)) 1 else 0) { i ->
             prefs.edit().putBoolean("pro", i == 1).apply()
         }
         radioGroup(col, "زمان کل مسابقه", listOf("نامحدود", "۵ دقیقه", "۱۰ دقیقه", "۱۵ دقیقه"),

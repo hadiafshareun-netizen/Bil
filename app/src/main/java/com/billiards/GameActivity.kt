@@ -1,6 +1,7 @@
 package com.billiards
 
 import android.app.Activity
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -31,6 +32,19 @@ class GameActivity : Activity() {
         )
         v.cueSkin = Profile.equippedCue(prefs)
         v.tableSkin = Profile.equippedTable(prefs)
+        try {
+            val ti = v.tableSkin.img
+            if (ti != null) {
+                val rid = resources.getIdentifier(ti, "drawable", packageName)
+                if (rid != 0) { v.tableBmp = BitmapFactory.decodeResource(resources, rid); v.tableCal = v.tableSkin.cal }
+            }
+            val ci = v.cueSkin.img
+            if (ci != null) {
+                val rid = resources.getIdentifier(ci, "drawable", packageName)
+                if (rid != 0) v.cueBmp = BitmapFactory.decodeResource(resources, rid)
+            }
+        } catch (e: Throwable) { v.tableBmp = null; v.tableCal = null; v.cueBmp = null }
+        v.relayout()
         v.onExit = { finish() }
         v.onFeedback = { t -> vib(if (t == 1) 30L else 120L) }
         v.onOver = { winner -> Profile.addResult(prefs, winner == local, winner == -1) }

@@ -53,7 +53,7 @@ object Ui {
     /** تنظیمات بازی را از ترجیحات می‌خواند و Intent بازی را می‌سازد. */
     fun gameIntent(c: Context, mode: Int, local: Int, level: Int): Intent {
         val prefs = c.getSharedPreferences("b", Context.MODE_PRIVATE)
-        val pro = prefs.getBoolean("pro", false)
+        val pro = prefs.getBoolean("pro", true)
         val i = Intent(c, GameActivity::class.java)
         i.putExtra("mode", mode)
         i.putExtra("local", local)

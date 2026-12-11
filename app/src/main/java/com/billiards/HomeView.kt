@@ -19,6 +19,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         fun onSoon(what: String)
         fun onProfile()
         fun onStore()
+        fun onInventory()
     }
 
     private val bmp: Bitmap = BitmapFactory.decodeResource(resources, R.drawable.home_bg)
@@ -358,7 +359,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         c.drawRect(0f, navTop, w, h, p)
         fresh(); p.color = 0xAA40C4FF.toInt(); p.strokeWidth = 3f
         c.drawLine(0f, navTop, w, navTop, p)
-        val labels = arrayOf("خانه", "رقابت", "فروشگاه", "دوستان", "پروفایل")
+        val labels = arrayOf("خانه", "کمد من", "فروشگاه", "دوستان", "پروفایل")
         val cw = w / 5f
         for ((i, k) in navKeys.withIndex()) {
             val cx = i * cw + cw / 2
@@ -397,7 +398,14 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
                     p.style = Paint.Style.FILL; p.alpha = 170
                     c.drawPath(path, p)
                 }
-                1 -> trophy(c, cx, cy, sz * 1.5f, col)
+                1 -> {
+                    // آیکون کمد / صندوق
+                    rect.set(cx - sz * 0.95f, cy - sz * 0.1f, cx + sz * 0.95f, cy + sz * 0.95f)
+                    c.drawRoundRect(rect, sz * 0.15f, sz * 0.15f, p)
+                    rect.set(cx - sz * 1.05f, cy - sz * 0.75f, cx + sz * 1.05f, cy - sz * 0.1f)
+                    c.drawRoundRect(rect, sz * 0.15f, sz * 0.15f, p)
+                    c.drawLine(cx - sz * 0.25f, cy + sz * 0.25f, cx + sz * 0.25f, cy + sz * 0.25f, p)
+                }
                 3 -> {
                     c.drawCircle(cx - sz * 0.45f, cy - sz * 0.35f, sz * 0.38f, p)
                     c.drawCircle(cx + sz * 0.55f, cy - sz * 0.25f, sz * 0.3f, p)
@@ -451,7 +459,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             "lvl1" -> setLevel(1)
             "lvl2" -> setLevel(2)
             "lvl3" -> setLevel(3)
-            "nav1" -> cb.onSoon("رقابت")
+            "nav1" -> cb.onInventory()
             "nav3" -> cb.onSoon("دوستان")
         }
     }
