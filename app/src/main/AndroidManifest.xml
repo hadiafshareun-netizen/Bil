@@ -30,6 +30,7 @@
         </activity>
         <activity android:name=".ConnectActivity" android:screenOrientation="portrait" />
         <activity android:name=".StoreActivity" android:screenOrientation="portrait" />
+        <activity android:name=".PreviewActivity" android:screenOrientation="portrait" />
         <activity android:name=".GameActivity" android:screenOrientation="sensorLandscape" />
     </application>
 </manifest>

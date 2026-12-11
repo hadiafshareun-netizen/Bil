@@ -20,6 +20,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         fun onProfile()
         fun onStore()
         fun onInventory()
+        fun onCoins()
     }
 
     private val bmp: Bitmap = BitmapFactory.decodeResource(resources, R.drawable.home_bg)
@@ -450,7 +451,8 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
     private fun act(k: String) {
         when (k) {
             "profile", "nav4" -> cb.onProfile()
-            "coins", "navStore" -> cb.onStore()
+            "coins" -> cb.onCoins()
+            "navStore" -> cb.onStore()
             "daily" -> cb.onSoon("مسابقه روز")
             "weekly" -> cb.onSoon("مسابقات هفتگی")
             "online" -> cb.onSoon("بازی آنلاین")

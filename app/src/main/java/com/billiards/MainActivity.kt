@@ -48,6 +48,9 @@ class MainActivity : Activity() {
             }
             override fun onProfile() { askName() }
             override fun onStore() { startActivity(Intent(this@MainActivity, StoreActivity::class.java)) }
+            override fun onCoins() {
+                startActivity(Intent(this@MainActivity, StoreActivity::class.java).putExtra("tab", 0))
+            }
             override fun onInventory() {
                 startActivity(Intent(this@MainActivity, StoreActivity::class.java).putExtra("inv", true))
             }
