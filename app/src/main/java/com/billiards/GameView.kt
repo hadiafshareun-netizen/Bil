@@ -321,12 +321,20 @@ class GameView(
     }
 
     private fun drawBackdrop(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
         p.reset(); p.isAntiAlias = true
-        p.shader = RadialGradient(
-            width / 2f, height * 0.6f, width * 0.7f,
-            0xFF12365A.toInt(), 0xFF050C16.toInt(), Shader.TileMode.CLAMP
-        )
-        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
+        p.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0xFF1A0A45.toInt(), 0xFF0A1740.toInt(), 0xFF050B1E.toInt()),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, h, p)
+        val cols = intArrayOf(0xFF7C4DFF.toInt(), 0xFF00B0FF.toInt(), 0xFFE040FB.toInt())
+        for (k in 0..2) {
+            val cx = w * (0.5f + 0.4f * sin(tAnim * 0.3f + k * 2.1f))
+            val cy = h * (0.25f + 0.25f * k)
+            p.reset(); p.isAntiAlias = true
+            p.shader = RadialGradient(cx, cy, w * 0.45f, 0x44000000 or (cols[k] and 0xFFFFFF), cols[k] and 0xFFFFFF, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, w, h, p)
+        }
         p.shader = null
     }
 
@@ -334,27 +342,34 @@ class GameView(
         p.reset(); p.isAntiAlias = true
         p.shader = LinearGradient(
             -rail, -rail, T.W + rail, T.H + rail,
-            0xFF7A4B2A.toInt(), 0xFF3A2213.toInt(), Shader.TileMode.CLAMP
+            0xFF232A66.toInt(), 0xFF0B1030.toInt(), Shader.TileMode.CLAMP
         )
         c.drawRoundRect(-rail, -rail, T.W + rail, T.H + rail, 70f, 70f, p)
         p.shader = null
-        p.style = Paint.Style.STROKE; p.strokeWidth = 6f; p.color = 0x55FFD9A0
-        c.drawRoundRect(-rail + 6, -rail + 6, T.W + rail - 6, T.H + rail - 6, 66f, 66f, p)
+        p.style = Paint.Style.STROKE
+        val neon = 0.6f + 0.4f * sin(tAnim * 2f)
+        for (i in 4 downTo 1) {
+            p.strokeWidth = i * 9f
+            p.color = Color.argb((22 * neon).toInt(), 0, 229, 255)
+            c.drawRoundRect(-rail, -rail, T.W + rail, T.H + rail, 70f, 70f, p)
+        }
+        p.strokeWidth = 5f; p.color = 0xFF40C4FF.toInt()
+        c.drawRoundRect(-rail + 4, -rail + 4, T.W + rail - 4, T.H + rail - 4, 66f, 66f, p)
         p.reset(); p.isAntiAlias = true
         p.shader = RadialGradient(
             T.W / 2, T.H / 2, T.W * 0.62f,
-            0xFF22B06A.toInt(), 0xFF0B6B3C.toInt(), Shader.TileMode.CLAMP
+            0xFF1D93A0.toInt(), 0xFF0A4A5E.toInt(), Shader.TileMode.CLAMP
         )
         c.drawRect(0f, 0f, T.W, T.H, p)
         p.shader = null
-        p.style = Paint.Style.STROKE; p.strokeWidth = 30f; p.color = 0xFF0A5A33.toInt()
+        p.style = Paint.Style.STROKE; p.strokeWidth = 30f; p.color = 0xFF083B52.toInt()
         c.drawRect(15f, 15f, T.W - 15f, T.H - 15f, p)
         p.strokeWidth = 3f; p.color = 0x33FFFFFF
         c.drawLine(T.W * 0.25f, 30f, T.W * 0.25f, T.H - 30f, p)
         p.style = Paint.Style.FILL
         c.drawCircle(T.W * 0.25f, T.H / 2, 7f, p)
         c.drawCircle(T.W * 0.70f, T.H / 2, 7f, p)
-        p.color = 0xFFFFE9B8.toInt()
+        p.color = 0xFF9FE8FF.toInt()
         for (i in 1..7) if (i != 4) {
             val x = T.W * i / 8
             c.drawCircle(x, -rail / 2, 7f, p); c.drawCircle(x, T.H + rail / 2, 7f, p)
@@ -368,7 +383,7 @@ class GameView(
             p.style = Paint.Style.FILL
             p.color = 0xFF000000.toInt()
             c.drawCircle(pk[0], pk[1], T.PR * 0.92f, p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = 7f; p.color = 0xFFB8860B.toInt()
+            p.style = Paint.Style.STROKE; p.strokeWidth = 7f; p.color = 0xFF40C4FF.toInt()
             c.drawCircle(pk[0], pk[1], T.PR * 0.92f, p)
             if (i == game.calledPocket) {
                 p.strokeWidth = 10f
