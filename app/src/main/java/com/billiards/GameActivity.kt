@@ -18,13 +18,31 @@ class GameActivity : Activity() {
         mode = intent.getIntExtra("mode", 0)
         val level = intent.getIntExtra("level", 2)
         val local = intent.getIntExtra("local", 0)
-        val my = (getSharedPreferences("b", MODE_PRIVATE).getString("name", "بازیکن") ?: "بازیکن").replace("|", " ")
+        val prefs = getSharedPreferences("b", MODE_PRIVATE)
+        val my = (prefs.getString("name", "بازیکن") ?: "بازیکن").replace("|", " ")
         val names = arrayOf("", "")
         names[local] = my
         names[1 - local] = if (mode == 0) "ربات" else "حریف"
         val v = GameView(this, mode, level, local, names)
+        v.game.configure(
+            intent.getBooleanExtra("pro", false),
+            intent.getIntExtra("shotSec", 45),
+            intent.getIntExtra("matchSec", 0)
+        )
         v.onExit = { finish() }
         v.onFeedback = { t -> vib(if (t == 1) 30L else 120L) }
+        v.onOver = { winner ->
+            val e = prefs.edit()
+            e.putInt("games", prefs.getInt("games", 0) + 1)
+            if (winner == local) {
+                e.putInt("coins", prefs.getInt("coins", 0) + 5)
+                e.putInt("wins", prefs.getInt("wins", 0) + 1)
+                e.putInt("trophies", prefs.getInt("trophies", 0) + 1)
+            } else {
+                e.putInt("coins", prefs.getInt("coins", 0) + (if (winner == -1) 2 else 1))
+            }
+            e.apply()
+        }
         setContentView(v)
         if (mode == 1) {
             BtLink.onClosed = {

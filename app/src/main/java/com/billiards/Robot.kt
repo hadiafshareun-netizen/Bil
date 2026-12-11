@@ -3,7 +3,10 @@ package com.billiards
 import kotlin.math.*
 
 object Robot {
-    class Shot(val cx: Float, val cy: Float, val angle: Float, val power: Float, val score: Float)
+    class Shot(
+        val cx: Float, val cy: Float, val angle: Float, val power: Float, val score: Float,
+        val target: Int = -1, val pocket: Int = -1
+    )
 
     private fun segDist(px: Float, py: Float, x1: Float, y1: Float, x2: Float, y2: Float): Float {
         val dx = x2 - x1; val dy = y2 - y1
@@ -29,7 +32,7 @@ object Robot {
 
     private fun bestShot(g: Game, cx: Float, cy: Float, ts: List<Ball>, strict: Boolean): Shot? {
         var best: Shot? = null
-        for (b in ts) for (p in g.pockets) {
+        for (b in ts) for ((pi, p) in g.pockets.withIndex()) {
             var dx = p[0] - b.x; var dy = p[1] - b.y
             val dp = hypot(dx, dy)
             if (dp < 1f) continue
@@ -49,7 +52,7 @@ object Robot {
             val cur = best
             if (cur == null || score < cur.score) {
                 val power = ((dc + dp) / 2600f + 0.25f).coerceIn(0.3f, 0.9f)
-                best = Shot(cx, cy, atan2(ay, ax), power, score)
+                best = Shot(cx, cy, atan2(ay, ax), power, score, b.id, pi)
             }
         }
         return best
@@ -76,14 +79,13 @@ object Robot {
         if (shot == null) {
             val t = ts.minByOrNull { hypot(it.x - cue.x, it.y - cue.y) }
             val ang = if (t != null) atan2(t.y - cue.y, t.x - cue.x) else atan2(T.H / 2 - cue.y, T.W / 2 - cue.x)
-            shot = Shot(cue.x, cue.y, ang, 0.5f, 0f)
+            shot = Shot(cue.x, cue.y, ang, 0.5f, 0f, t?.id ?: -1, -1)
         }
         val s = shot
         val err = when (level) { 1 -> 0.06f; 2 -> 0.025f; else -> 0.007f }
-        var ang = s.angle + (rnd.nextGaussian() * err).toFloat()
-        var pw = s.power
-        if (level == 1) pw = (0.4f + rnd.nextFloat() * 0.5f)
-        else pw = (pw * (1f + (rnd.nextGaussian() * 0.06f).toFloat())).coerceIn(0.25f, 0.95f)
-        return Shot(s.cx, s.cy, ang, pw, s.score)
+        val ang = s.angle + (rnd.nextGaussian() * err).toFloat()
+        val pw = if (level == 1) (0.4f + rnd.nextFloat() * 0.5f)
+        else (s.power * (1f + (rnd.nextGaussian() * 0.06f).toFloat())).coerceIn(0.25f, 0.95f)
+        return Shot(s.cx, s.cy, ang, pw, s.score, s.target, s.pocket)
     }
 }

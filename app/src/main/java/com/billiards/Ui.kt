@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.View
+import android.content.Intent
 import android.widget.Button
 
 object Ui {
@@ -42,4 +43,18 @@ object Ui {
     fun version(c: Context): String = try {
         c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
     } catch (e: Exception) { "" }
+
+    /** تنظیمات بازی را از ترجیحات می‌خواند و Intent بازی را می‌سازد. */
+    fun gameIntent(c: Context, mode: Int, local: Int, level: Int): Intent {
+        val prefs = c.getSharedPreferences("b", Context.MODE_PRIVATE)
+        val pro = prefs.getBoolean("pro", false)
+        val i = Intent(c, GameActivity::class.java)
+        i.putExtra("mode", mode)
+        i.putExtra("local", local)
+        i.putExtra("level", level)
+        i.putExtra("pro", pro)
+        i.putExtra("shotSec", if (pro) 30 else 45)
+        i.putExtra("matchSec", prefs.getInt("matchMin", 0) * 60)
+        return i
+    }
 }

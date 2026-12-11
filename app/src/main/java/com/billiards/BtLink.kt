@@ -12,13 +12,19 @@ import java.io.InputStreamReader
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @SuppressLint("MissingPermission")
 object BtLink {
-    private val APP_UUID: UUID = UUID.fromString("8f2a6b1e-3c4d-4e5f-9a7b-1c2d3e4f5a6b")
+    val APP_UUID: UUID = UUID.fromString("8f2a6b1e-3c4d-4e5f-9a7b-1c2d3e4f5a6b")
+
+    /** هر اتاق بارکدی یک UUID مخصوص دارد؛ فقط میزبان همان اتاق به آن گوش می‌دهد. */
+    fun uuidFor(code: String): UUID = UUID.nameUUIDFromBytes(("billiards-room-$code").toByteArray())
+
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
-    private var server: BluetoothServerSocket? = null
+    private var servers: List<BluetoothServerSocket> = emptyList()
     @Volatile private var socket: BluetoothSocket? = null
     @Volatile private var out: OutputStream? = null
     private var listener: ((String) -> Unit)? = null
@@ -39,27 +45,43 @@ object BtLink {
         if (l == null) pending.add(line) else l(line)
     }
 
-    fun host(adapter: BluetoothAdapter, cb: (Boolean) -> Unit) {
+    /** منتظر اتصال می‌ماند؛ روی چند UUID هم‌زمان (اتصال عادی + اتصال بارکدی). */
+    fun host(adapter: BluetoothAdapter, uuids: List<UUID>, cb: (Boolean) -> Unit) {
         cancelListen()
-        Thread {
-            try {
-                val ss = adapter.listenUsingRfcommWithServiceRecord("Billiards", APP_UUID)
-                server = ss
-                val s = ss.accept()
-                try { ss.close() } catch (e: Exception) { }
-                connected(s)
-                main.post { cb(true) }
-            } catch (e: Exception) {
-                main.post { cb(false) }
-            }
-        }.start()
+        val list = ArrayList<BluetoothServerSocket>()
+        try {
+            for (u in uuids) list.add(adapter.listenUsingRfcommWithServiceRecord("Billiards", u))
+        } catch (e: Exception) {
+            for (s in list) try { s.close() } catch (x: Exception) { }
+            main.post { cb(false) }
+            return
+        }
+        servers = list
+        val done = AtomicBoolean(false)
+        val failed = AtomicInteger(0)
+        for (ss in list) {
+            Thread {
+                try {
+                    val s = ss.accept()
+                    if (done.compareAndSet(false, true)) {
+                        connected(s)
+                        for (o in list) try { o.close() } catch (x: Exception) { }
+                        main.post { cb(true) }
+                    } else {
+                        try { s.close() } catch (x: Exception) { }
+                    }
+                } catch (e: Exception) {
+                    if (failed.incrementAndGet() == list.size && !done.get()) main.post { cb(false) }
+                }
+            }.start()
+        }
     }
 
-    fun join(adapter: BluetoothAdapter, device: BluetoothDevice, cb: (Boolean) -> Unit) {
+    fun join(adapter: BluetoothAdapter, device: BluetoothDevice, uuid: UUID, cb: (Boolean) -> Unit) {
         Thread {
             try {
                 adapter.cancelDiscovery()
-                val s = device.createRfcommSocketToServiceRecord(APP_UUID)
+                val s = device.createRfcommSocketToServiceRecord(uuid)
                 s.connect()
                 connected(s)
                 main.post { cb(true) }
@@ -94,8 +116,8 @@ object BtLink {
     }
 
     fun cancelListen() {
-        try { server?.close() } catch (e: Exception) { }
-        server = null
+        for (s in servers) try { s.close() } catch (e: Exception) { }
+        servers = emptyList()
     }
 
     fun close() {
