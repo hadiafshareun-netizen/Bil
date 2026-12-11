@@ -44,6 +44,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "$what: به‌زودی", Toast.LENGTH_SHORT).show()
             }
             override fun onProfile() { askName() }
+            override fun onStore() { startActivity(Intent(this@MainActivity, StoreActivity::class.java)) }
         })
         setContentView(home)
 
@@ -109,8 +110,9 @@ class MainActivity : Activity() {
         val et = EditText(this)
         et.setText(prefs.getString("name", "بازیکن"))
         et.filters = arrayOf(InputFilter.LengthFilter(14))
+        val info = Profile.info(prefs)
         AlertDialog.Builder(this)
-            .setTitle("نام بازیکن")
+            .setTitle("نام بازیکن  •  سطح ${info.level}  (${info.cur}/${info.need} XP)")
             .setView(et)
             .setPositiveButton("ذخیره") { _, _ ->
                 val n = et.text.toString().replace("|", " ").trim()

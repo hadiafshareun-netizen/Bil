@@ -32,6 +32,12 @@ object Ui {
 
     @Suppress("DEPRECATION")
     fun fullscreen(a: Activity) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val lp = a.window.attributes
+            lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            a.window.attributes = lp
+        }
+        a.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         a.window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
                 or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY

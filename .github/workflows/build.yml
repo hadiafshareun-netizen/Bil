@@ -17,7 +17,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: 8.7
-      - name: Build debug APK
+      - name: Build debug APK (با تلاش مجدد)
         run: |
           for i in 1 2 3; do
             gradle assembleDebug --no-daemon && exit 0
