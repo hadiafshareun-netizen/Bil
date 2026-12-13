@@ -50,6 +50,19 @@ object Ui {
         c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
     } catch (e: Exception) { "" }
 
+    /** رفتن به صفحه بعد با محو شدن نرم (تاخیر و انتقال) */
+    fun go(a: Activity, i: Intent) {
+        a.startActivity(i)
+        a.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+    }
+
+    fun glass(c: Context, radius: Int = 20, border: Int = 0x6640C4FF): GradientDrawable {
+        val g = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x99101E3A.toInt(), 0xCC060B20.toInt()))
+        g.cornerRadius = dp(c, radius).toFloat()
+        g.setStroke(dp(c, 2), border)
+        return g
+    }
+
     /** تنظیمات بازی را از ترجیحات می‌خواند و Intent بازی را می‌سازد. */
     fun gameIntent(c: Context, mode: Int, local: Int, level: Int): Intent {
         val prefs = c.getSharedPreferences("b", Context.MODE_PRIVATE)

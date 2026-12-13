@@ -1,7 +1,6 @@
 package com.billiards
 
 import android.app.Activity
-import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -11,6 +10,7 @@ import android.widget.Toast
 
 class GameActivity : Activity() {
     private var mode = 0
+    private var vibrate = true
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -20,33 +20,25 @@ class GameActivity : Activity() {
         val level = intent.getIntExtra("level", 2)
         val local = intent.getIntExtra("local", 0)
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
-        val my = (prefs.getString("name", "بازیکن") ?: "بازیکن").replace("|", " ")
+        vibrate = prefs.getBoolean("vibe", true)
+        val my = Profile.name(prefs).replace("|", " ")
+        val myAvatar = Profile.avatar(prefs)
         val names = arrayOf("", "")
-        names[local] = my
+        val avatars = intArrayOf(0, 0)
+        names[local] = my; avatars[local] = myAvatar
         names[1 - local] = if (mode == 0) "ربات" else "حریف"
-        val v = GameView(this, mode, level, local, names)
+        avatars[1 - local] = 0
+        val v = GameView(this, mode, level, local, names, avatars)
         v.game.configure(
-            intent.getBooleanExtra("pro", false),
+            intent.getBooleanExtra("pro", true),
             intent.getIntExtra("shotSec", 45),
             intent.getIntExtra("matchSec", 0)
         )
-        v.cueSkin = Profile.equippedCue(prefs)
-        v.tableSkin = Profile.equippedTable(prefs)
-        try {
-            val ti = v.tableSkin.img
-            if (ti != null) {
-                val rid = resources.getIdentifier(ti, "drawable", packageName)
-                if (rid != 0) { v.tableBmp = BitmapFactory.decodeResource(resources, rid); v.tableCal = v.tableSkin.cal }
-            }
-            val ci = v.cueSkin.img
-            if (ci != null) {
-                val rid = resources.getIdentifier(ci, "drawable", packageName)
-                if (rid != 0) v.cueBmp = BitmapFactory.decodeResource(resources, rid)
-            }
-        } catch (e: Throwable) { v.tableBmp = null; v.tableCal = null; v.cueBmp = null }
-        v.relayout()
+        v.tableStyle = Profile.equippedTable(prefs)
+        v.cueStyle = Profile.equippedCue(prefs)
+        v.guideMode = prefs.getInt("guide", 2)
         v.onExit = { finish() }
-        v.onFeedback = { t -> vib(if (t == 1) 30L else 120L) }
+        v.onFeedback = { t -> if (vibrate) vib(if (t == 1) 30L else 120L) }
         v.onOver = { winner -> Profile.addResult(prefs, winner == local, winner == -1) }
         setContentView(v)
         if (mode == 1) {
@@ -55,7 +47,7 @@ class GameActivity : Activity() {
                 finish()
             }
             BtLink.setListener { line -> v.onMessage(line) }
-            BtLink.send("NAME|$my")
+            BtLink.send("NAME|$my|$myAvatar")
         }
     }
 

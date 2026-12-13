@@ -51,7 +51,7 @@ object Robot {
             val score = dc + dp * 0.6f + cut * 350f
             val cur = best
             if (cur == null || score < cur.score) {
-                val power = ((dc + dp) / 2600f + 0.25f).coerceIn(0.3f, 0.9f)
+                val power = T.powerFor((800f + 1.2f * (dc + dp)).coerceIn(900f, 5200f))
                 best = Shot(cx, cy, atan2(ay, ax), power, score, b.id, pi)
             }
         }
@@ -84,8 +84,8 @@ object Robot {
         val s = shot
         val err = when (level) { 1 -> 0.06f; 2 -> 0.025f; else -> 0.007f }
         val ang = s.angle + (rnd.nextGaussian() * err).toFloat()
-        val pw = if (level == 1) (0.4f + rnd.nextFloat() * 0.5f)
-        else (s.power * (1f + (rnd.nextGaussian() * 0.06f).toFloat())).coerceIn(0.25f, 0.95f)
+        val pw = if (level == 1) (0.3f + rnd.nextFloat() * 0.4f)
+        else (s.power * (1f + (rnd.nextGaussian() * 0.06f).toFloat())).coerceIn(0.2f, 0.9f)
         return Shot(s.cx, s.cy, ang, pw, s.score, s.target, s.pocket)
     }
 }
