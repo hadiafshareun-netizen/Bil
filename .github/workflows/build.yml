@@ -17,14 +17,28 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: 8.7
-      - name: Build debug APK (با تلاش مجدد)
+      - name: Build debug APK
         run: |
           for i in 1 2 3; do
-            gradle assembleDebug --no-daemon && exit 0
-            echo "Build failed (attempt $i), retrying in 60s..."
+            if gradle assembleDebug --no-daemon > build.log 2>&1; then
+              tail -n 5 build.log
+              exit 0
+            fi
+            if grep -q "^e: " build.log; then
+              echo "=========== COMPILE ERRORS ==========="
+              grep "^e: " build.log | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -n 70
+              exit 1
+            fi
+            echo "---- build failed (attempt $i), last lines:"
+            tail -n 25 build.log
             sleep 60
           done
           exit 1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
       - name: Read version
         id: v
         run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT
