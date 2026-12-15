@@ -25,11 +25,7 @@ class SettingsActivity : Activity() {
         col.setPadding(d(18), d(54), d(18), d(26))
         scroll.addView(col)
 
-        val title = TextView(this)
-        title.text = "⚙️  تنظیمات"
-        title.textSize = 28f; title.setTextColor(Color.WHITE); title.typeface = Typeface.DEFAULT_BOLD
-        title.gravity = Gravity.CENTER
-        col.addView(title)
+        col.addView(Ui.headerBlock(this, "تنظیمات", "gear"))
 
         fun card(): LinearLayout {
             val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL

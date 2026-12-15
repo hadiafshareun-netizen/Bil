@@ -15,6 +15,7 @@ class GameActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         Ui.fullscreen(this)
+        Assets.init(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         mode = intent.getIntExtra("mode", 0)
         val level = intent.getIntExtra("level", 2)

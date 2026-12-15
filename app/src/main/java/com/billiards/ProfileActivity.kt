@@ -19,6 +19,7 @@ class ProfileActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         Ui.fullscreen(this)
+        Assets.init(this)
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
         fun d(v: Int) = Ui.dp(this, v)
         val scroll = ScrollView(this)
@@ -31,10 +32,7 @@ class ProfileActivity : Activity() {
         col.setPadding(d(18), d(54), d(18), d(26))
         scroll.addView(col)
 
-        val title = TextView(this)
-        title.text = "👤  پروفایل"
-        title.textSize = 28f; title.setTextColor(Color.WHITE); title.typeface = Typeface.DEFAULT_BOLD
-        col.addView(title)
+        col.addView(Ui.headerBlock(this, "پروفایل", null))
 
         big = AvatarView(this, Profile.avatar(prefs), true)
         col.addView(big, LinearLayout.LayoutParams(d(210), d(210)).apply { topMargin = d(10) })
@@ -128,6 +126,9 @@ class ProfileActivity : Activity() {
             line!!.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(d(3), d(3), d(3), d(3)) })
         }
 
+        val inv = Ui.button(this, "🎒  کمد من (میز و چوب‌هایم)", 0xFF00B0FF.toInt(), 0xFF2962FF.toInt())
+        inv.setOnClickListener { Ui.go(this, android.content.Intent(this, StoreActivity::class.java).putExtra("inv", true)) }
+        col.addView(inv, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(20) })
         val back = Ui.button(this, "بازگشت", 0xFF546E7A.toInt(), 0xFF263238.toInt())
         back.setOnClickListener { finish() }
         col.addView(back, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(20) })

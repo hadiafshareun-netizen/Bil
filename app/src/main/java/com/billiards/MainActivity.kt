@@ -23,6 +23,7 @@ class MainActivity : Activity() {
         Ui.fullscreen(this)
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
         Sfx.init(this)
+        Assets.init(this)
 
         // ذخیره متن خطا برای نمایش در اجرای بعدی (اگر برنامه بسته شد)
         val old = Thread.getDefaultUncaughtExceptionHandler()
@@ -33,10 +34,10 @@ class MainActivity : Activity() {
 
         home = HomeView(this, prefs, object : HomeView.Callbacks {
             override fun onRobot(level: Int) {
-                settingsDialog("تنظیمات بازی با ربات") { Ui.go(this@MainActivity, Ui.gameIntent(this@MainActivity, 0, 0, level)) }
+                settingsDialog("تنظیمات بازی با ربات", true) { Ui.go(this@MainActivity, Ui.gameIntent(this@MainActivity, 0, 0, prefs.getInt("level", 1))) }
             }
             override fun onBluetooth() {
-                settingsDialog("تنظیمات بازی بلوتوثی") { Ui.go(this@MainActivity, Intent(this@MainActivity, ConnectActivity::class.java)) }
+                settingsDialog("تنظیمات بازی بلوتوثی", false) { Ui.go(this@MainActivity, Intent(this@MainActivity, ConnectActivity::class.java)) }
             }
             override fun onSoon(what: String) {
                 Toast.makeText(this@MainActivity, "$what: به‌زودی", Toast.LENGTH_SHORT).show()
@@ -107,13 +108,15 @@ class MainActivity : Activity() {
         parent.addView(sp)
     }
 
-    private fun settingsDialog(title: String, go: () -> Unit) {
+    private fun settingsDialog(title: String, withLevel: Boolean, go: () -> Unit) {
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.layoutDirection = View.LAYOUT_DIRECTION_RTL
         col.setPadding(48, 8, 48, 8)
         val times = intArrayOf(0, 5, 10, 15)
+        if (withLevel) radioGroup(col, "سختی ربات", listOf("آسان", "متوسط", "حرفه‌ای"),
+            (prefs.getInt("level", 1) - 1).coerceIn(0, 2)) { i -> prefs.edit().putInt("level", i + 1).apply() }
         pickSpinner(col, "میز بازی (از کمد من)", Profile.tables, "tab")
         pickSpinner(col, "چوب بیلیارد (از کمد من)", Profile.cues, "cue")
         radioGroup(col, "حالت بازی", listOf("ساده", "حرفه‌ای (چرخش توپ، انتخاب جیب توپ ۸، قوانین کامل)"),

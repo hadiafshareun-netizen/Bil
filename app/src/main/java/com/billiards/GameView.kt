@@ -171,6 +171,19 @@ class GameView(
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val pp = Paint(Paint.ANTI_ALIAS_FLAG)
+        val ar = Assets.get(context, "arena")
+        if (ar != null) {
+            val srcH = (ar.width * h.toFloat() / w).toInt().coerceIn(100, ar.height)
+            val y0 = (ar.height * 0.07f).toInt().coerceAtMost(ar.height - srcH)
+            pp.isFilterBitmap = true
+            c.drawBitmap(ar, Rect(0, y0, ar.width, y0 + srcH), Rect(0, 0, w, h), pp)
+            pp.shader = null
+            pp.color = 0x99040A1C.toInt()
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), pp)
+            pp.shader = RadialGradient(w / 2f, h * 0.55f, max(w, h) * 0.75f, 0x00000000, 0xAA000000.toInt(), Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), pp)
+            return b
+        }
         pp.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(0xFF1A0A45.toInt(), 0xFF0A1740.toInt(), 0xFF040A1C.toInt()),
             floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), pp)

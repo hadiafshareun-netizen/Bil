@@ -50,6 +50,20 @@ object Ui {
         c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
     } catch (e: Exception) { "" }
 
+    /** بلوک سرتیتر: آیکون (اختیاری) + قاب تاجدار با عنوان */
+    fun headerBlock(c: Context, title: String, icon: String?): android.widget.LinearLayout {
+        val box = android.widget.LinearLayout(c)
+        box.orientation = android.widget.LinearLayout.VERTICAL
+        box.gravity = android.view.Gravity.CENTER_HORIZONTAL
+        if (icon != null) {
+            val iv = android.widget.ImageView(c)
+            iv.setImageBitmap(Assets.get(c, icon))
+            box.addView(iv, android.widget.LinearLayout.LayoutParams(dp(c, 84), dp(c, 84)))
+        }
+        box.addView(HeaderView(c, title), android.widget.LinearLayout.LayoutParams(-1, -2))
+        return box
+    }
+
     /** رفتن به صفحه بعد با محو شدن نرم (تاخیر و انتقال) */
     fun go(a: Activity, i: Intent) {
         a.startActivity(i)

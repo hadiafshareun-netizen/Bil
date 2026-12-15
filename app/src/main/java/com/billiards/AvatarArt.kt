@@ -7,8 +7,9 @@ import kotlin.math.*
 
 /** آواتارهای انیمیشنی پروفایل (هشت شخصیت) — همه با کد کشیده می‌شوند. */
 object AvatarArt {
-    val NAMES = arrayOf("ربات", "نینجا", "فضانورد", "روباه", "گرگ شب", "جادوگر", "سلطان", "بازیکن حرفه‌ای")
-    const val COUNT = 8
+    val NAMES = arrayOf("ربات", "نینجا", "فضانورد", "روباه", "گرگ شب", "جادوگر", "سلطان", "بازیکن حرفه‌ای", "قهرمان آبی")
+    const val COUNT = 9
+    var imgAvatar: Bitmap? = null
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val rf = RectF()
@@ -34,7 +35,7 @@ object AvatarArt {
         c.clipPath(path)
         when (id) {
             0 -> robot(c, t); 1 -> ninja(c, t); 2 -> astro(c, t); 3 -> fox(c, t)
-            4 -> wolf(c, t); 5 -> wizard(c, t); 6 -> king(c, t); else -> pro(c, t)
+            4 -> wolf(c, t); 5 -> wizard(c, t); 6 -> king(c, t); 7 -> pro(c, t); else -> imgAv(c, t)
         }
         c.restore()
         // قاب
@@ -57,6 +58,18 @@ object AvatarArt {
             reset(); p.color = ca(col, 0.5f + 0.5f * abs(sin(t * 2f + i)))
             c.drawCircle(x, y, s, p)
         }
+    }
+
+    private fun imgAv(c: Canvas, t: Float) {
+        bg(c, k(0xFF0B1F6B), k(0xFF040A28))
+        val b = imgAvatar ?: return
+        val sc = 1f + 0.012f * sin(t * 1.6f)
+        c.save(); c.scale(sc, sc)
+        reset(); p.isFilterBitmap = true
+        rf.set(-100f, -100f, 100f, 100f)
+        c.drawBitmap(b, null, rf, p)
+        c.restore()
+        sparkles(c, t, k(0xFF80D8FF), 5)
     }
 
     // ---------------------------------------------------------------- 0 ربات

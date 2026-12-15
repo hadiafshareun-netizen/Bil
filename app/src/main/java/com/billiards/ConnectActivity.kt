@@ -68,13 +68,7 @@ class ConnectActivity : Activity() {
         col.setPadding(d(20), d(36), d(20), d(24))
         scroll.addView(col)
 
-        val title = TextView(this)
-        title.text = "📶  بازی بلوتوثی"
-        title.textSize = 28f
-        title.setTextColor(Color.WHITE)
-        title.typeface = Typeface.DEFAULT_BOLD
-        title.setShadowLayer(16f, 0f, 0f, 0xFF00E5FF.toInt())
-        col.addView(title)
+        col.addView(Ui.headerBlock(this, "بازی بلوتوثی", null))
 
         status = TextView(this)
         status.text = "یک نفر میزبان شود و نفر دوم بارکد را اسکن کند، یا از لیست دستگاه‌ها وصل شود"

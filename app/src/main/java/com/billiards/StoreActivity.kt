@@ -79,13 +79,7 @@ class StoreActivity : Activity() {
     private fun build() {
         col.removeAllViews()
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
-        val title = TextView(this)
-        title.text = if (inv) "🎒  کمد من" else "🛒  فروشگاه"
-        title.textSize = 28f
-        title.setTextColor(Color.WHITE)
-        title.typeface = Typeface.DEFAULT_BOLD
-        title.gravity = Gravity.CENTER
-        col.addView(title)
+        col.addView(Ui.headerBlock(this, if (inv) "کمد من" else "فروشگاه", if (inv) "home" else "store"))
         val sub = TextView(this)
         sub.text = if (inv) "میز و چوبی را که می‌خواهی با آن بازی کنی انتخاب کن" else "سکه شما: ${Profile.wallet(prefs)}"
         sub.textSize = 16f
@@ -106,6 +100,14 @@ class StoreActivity : Activity() {
             tabs.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(d(4), 0, d(4), 0) })
         }
         col.addView(tabs)
+        val other = Ui.button(this, if (inv) "🛒  رفتن به فروشگاه" else "🎒  رفتن به کمد من", 0xFF546E7A.toInt(), 0xFF263238.toInt())
+        other.textSize = 14f
+        other.setOnClickListener {
+            val i = Intent(this, StoreActivity::class.java)
+            if (!inv) i.putExtra("inv", true)
+            Ui.go(this, i); finish()
+        }
+        col.addView(other, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(8) })
 
         val kindName = tabNames[tab]
         if (kindName == "سکه") { coinPacks(prefs); addBack(); return }
@@ -147,8 +149,8 @@ class StoreActivity : Activity() {
             row.gravity = Gravity.CENTER_VERTICAL
             row.setPadding(d(14), d(12), d(14), d(12))
             row.background = Ui.glass(this, 20, 0xFFFFC107.toInt())
-            val icon = TextView(this); icon.text = "🪙"; icon.textSize = 34f
-            row.addView(icon)
+            val icon = ImageView(this); icon.setImageBitmap(Assets.get(this, "coin"))
+            row.addView(icon, LinearLayout.LayoutParams(d(56), d(56)))
             val tv = TextView(this)
             tv.text = "${pk.first} سکه\n${pk.second}   •   قیمت: رایگان"
             tv.setTextColor(Color.WHITE); tv.textSize = 15f
