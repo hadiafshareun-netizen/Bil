@@ -63,7 +63,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::home.isInitialized) home.refresh()
+        if (::home.isInitialized) home.invalidate()
     }
 
     private fun radioGroup(parent: LinearLayout, title: String, items: List<String>, sel: Int, onSel: (Int) -> Unit) {
