@@ -159,7 +159,7 @@ class GameView(
         val st = tableStyle; val cs = cueStyle; val sc = scale; val w = lastW; val h = lastH
         Thread {
             try {
-                val tb = TableArt.render(st, sc)
+                val tb = TableArt.render(context, st, sc)
                 val cb = CueArt.render(cs)
                 val bg = makeBackground(w, h)
                 post { tableBmp = tb; cueBmp = cb; bgBmp = bg; invalidate() }

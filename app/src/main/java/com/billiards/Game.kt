@@ -2,15 +2,19 @@ package com.billiards
 
 import kotlin.math.*
 
-/** ثابت‌های میز و فیزیک (واحد: ۱ واحد ≈ ۱ میلی‌متر ؛ شعاع توپ ۲۸) */
+/**
+ * ثابت‌های میز و فیزیک — اندازه‌های قانونی WPA برای میز ۹ فوتی:
+ * زمین ۱۰۰×۵۰ اینچ و توپ ۲٫۲۵ اینچ (۵۷٫۱۵ میلی‌متر). پس ۱ اینچ = ۲۰ واحد و ۱ واحد = ۱٫۲۷ میلی‌متر.
+ */
 object T {
     const val W = 2000f          // طول سطح بازی
     const val H = 1000f          // عرض سطح بازی
-    const val R = 28f            // شعاع توپ
-    const val A = 92f            // دهانه جیب گوشه (روی دیواره)
-    const val M = 68f            // نیم‌دهانه جیب وسط
+    const val R = 22.5f          // شعاع توپ (قطر ۲٫۲۵ اینچ = ۴۵ واحد)
+    const val A = 75f            // دهانه جیب گوشه (روی دیواره)؛ بین فک‌ها ≈ ۴٫۷ اینچ
+    const val M = 60f            // نیم‌دهانه جیب وسط؛ بین فک‌ها ≈ ۵٫۴ اینچ
     const val RJ = 6f            // گردی نوک فک جیب
-    const val G = 9613f          // شتاب گرانش به واحد بازی
+    const val G = 7724f          // شتاب گرانش به واحد بازی (۹٫۸۱ ÷ ۰٫۰۰۱۲۷)
+    const val FOOT = 0.75f       // جای نقطه‌ی پا (رک) و نقطه‌ی سر (۰٫۲۵) به نسبت طول میز
     const val MU_S = 0.20f       // اصطکاک لغزشی توپ و نمد
     const val MU_R = 0.016f      // مقاومت غلتشی
     const val E_BALL = 0.96f     // ضریب برگشت توپ به توپ
@@ -89,8 +93,8 @@ class Game {
 
     /** مرکز سوراخ جیب‌ها: بالا-چپ، بالا-وسط، بالا-راست، پایین-چپ، پایین-وسط، پایین-راست */
     val pockets = arrayOf(
-        floatArrayOf(-12f, -12f), floatArrayOf(T.W / 2, -34f), floatArrayOf(T.W + 12f, -12f),
-        floatArrayOf(-12f, T.H + 12f), floatArrayOf(T.W / 2, T.H + 34f), floatArrayOf(T.W + 12f, T.H + 12f)
+        floatArrayOf(-12f, -12f), floatArrayOf(T.W / 2, -55f), floatArrayOf(T.W + 12f, -12f),
+        floatArrayOf(-12f, T.H + 12f), floatArrayOf(T.W / 2, T.H + 55f), floatArrayOf(T.W + 12f, T.H + 12f)
     )
 
     /** نوک فک جیب‌ها (دایره‌های کوچک سخت) */
@@ -137,7 +141,7 @@ class Game {
         var idx = 0
         for (r in 0..4) for (c in 0..r) {
             val b = balls[slots[idx++]]
-            b.x = T.W * 0.70f + r * dx
+            b.x = T.W * T.FOOT + r * dx
             b.y = T.H / 2 + (c - r / 2f) * dy
             b.inPlay = true; b.resetMotion(); b.sinkT = -1f
         }
@@ -359,11 +363,11 @@ class Game {
         val b = balls[8]
         var i = 0
         while (i < 120) {
-            val x = T.W * 0.70f + i * 8f
+            val x = T.W * T.FOOT + i * 8f
             if (x < T.W - T.R && spotFree(x, T.H / 2)) { b.x = x; b.y = T.H / 2; b.inPlay = true; b.resetMotion(); b.sinkT = -1f; return }
             i++
         }
-        b.x = T.W * 0.70f; b.y = T.H / 2 + 120f; b.inPlay = true; b.resetMotion(); b.sinkT = -1f
+        b.x = T.W * T.FOOT; b.y = T.H / 2 + 120f; b.inPlay = true; b.resetMotion(); b.sinkT = -1f
     }
 
     fun timeoutFoul() {

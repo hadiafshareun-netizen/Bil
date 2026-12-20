@@ -33,13 +33,13 @@ object Profile {
     val tables: List<Item> = TableArt.styles.map { Item(it.id, it.name, it.price, it.tag) }
     val cues: List<Item> = CueArt.styles.map { Item(it.id, it.name, it.price, it.tag) }
 
-    private val defaults = setOf("cue0", "tab0")
+    private val defaults = setOf("cue0", "tbl0")
 
     fun owned(p: SharedPreferences, id: String) = id in defaults || p.getBoolean("own_$id", false)
 
     fun equippedTableId(p: SharedPreferences): String {
-        val id = p.getString("tab", "tab0") ?: "tab0"
-        return if (owned(p, id)) id else "tab0"
+        val id = p.getString("tab", "tbl0") ?: "tbl0"
+        return if (owned(p, id)) id else "tbl0"
     }
     fun equippedCueId(p: SharedPreferences): String {
         val id = p.getString("cue", "cue0") ?: "cue0"
