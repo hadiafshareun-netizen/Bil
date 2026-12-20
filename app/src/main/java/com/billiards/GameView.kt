@@ -87,6 +87,12 @@ class GameView(
     private var lastW = 0
     private var lastH = 0
     private var bot = 0f
+    private var full = ctx.getSharedPreferences("b", Context.MODE_PRIVATE).getBoolean("full", false)
+    private var fsL = 0f
+    private var fsT = 0f
+    private var fsR = 0f
+    private var fsB = 0f
+    private var fsDownIn = false
 
     // گفتگو (پیام سریع)
     private var chL = 0f
@@ -149,13 +155,29 @@ class GameView(
     // ------------------------------------------------------------------ چیدمان
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         lastW = w; lastH = h
-        top = h * 0.14f
-        bot = h * 0.155f
+        layout()
+        if (!artStarted) { artStarted = true; buildArt() }
+    }
+
+    private fun toggleFull() {
+        full = !full
+        context.getSharedPreferences("b", Context.MODE_PRIVATE).edit().putBoolean("full", full).apply()
+        layout()
+        tableBmp = null
+        buildArt()
+        Sfx.play(Sfx.UI, 0.6f, 1.2f)
+    }
+
+    private fun layout() {
+        val w = lastW; val h = lastH
+        if (w <= 0 || h <= 0) return
+        top = if (full) 0f else h * 0.14f
+        bot = if (full) 0f else h * 0.155f
         val fr = TableArt.FR
         val tw = T.W + 2 * fr
         val th = T.H + 2 * fr
         val availH = h - top - bot
-        scale = min(w * 0.84f / tw, availH / th)
+        scale = min((if (full) w * 0.98f else w * 0.84f) / tw, availH / th)
         tLeft = (w - tw * scale) / 2f
         tTop = top + (availH - th * scale) / 2f
         ox = tLeft + fr * scale
@@ -171,7 +193,9 @@ class GameView(
         pbX = if (tLeft >= pbW * 2.6f) tLeft / 2f - pbW / 2f else 12f
         pbT = top + h * 0.11f
         pbB = h - bot - h * 0.10f
-        if (!artStarted) { artStarted = true; buildArt() }
+        fsL = chL; fsR = chR
+        fsT = min(chB + wgR * 0.14f, h - bot - wgR * 0.5f - 4f)
+        fsB = fsT + wgR * 0.5f
     }
 
     private fun buildArt() {
@@ -491,6 +515,15 @@ class GameView(
                 chatDownIn = false
                 if (inChat) { chatOpen = true; Sfx.play(Sfx.UI, 0.6f, 1.2f) }
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) chatDownIn = false
+            return true
+        }
+        val inFs = e.x >= fsL && e.x <= fsR && e.y >= fsT && e.y <= fsB
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && inFs) { fsDownIn = true; return true }
+        if (fsDownIn) {
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                fsDownIn = false
+                if (inFs) toggleFull()
+            } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) fsDownIn = false
             return true
         }
         val can = !game.shotActive && !waiting && game.turn == local && robotShot == null && pend == null
@@ -1028,30 +1061,29 @@ class GameView(
             if (potted) 0xFF00E676.toInt() else 0xAAB0BEC5.toInt())
     }
 
+    private fun drawFsButton(c: Canvas) {
+        val bh = fsB - fsT
+        panel(c, fsL, fsT, fsR, fsB, bh * 0.3f, 0xFF40C4FF.toInt())
+        // آیکن چهار گوشه
+        val ix = fsL + bh * 0.8f; val iy = (fsT + fsB) / 2; val s0 = bh * 0.26f; val k = s0 * 0.55f
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.strokeCap = Paint.Cap.ROUND; p.color = Color.WHITE
+        for (sx in intArrayOf(-1, 1)) for (sy in intArrayOf(-1, 1)) {
+            val cx = ix + sx * s0; val cy = iy + sy * s0
+            val d = if (full) -1f else 1f
+            c.drawLine(cx, cy, cx - sx * k * d, cy, p)
+            c.drawLine(cx, cy, cx, cy - sy * k * d, p)
+        }
+        fitText(c, if (full) "حالت عادی" else "تمام صفحه", (ix + fsR) / 2 + bh * 0.2f, iy, (fsR - ix) - bh * 0.7f, bh * 0.4f, Color.WHITE)
+    }
+
     private fun drawHud(c: Canvas) {
-        val w = width.toFloat()
-        val cw = w * 0.30f
-        val ch = top * 0.80f
-        val m = top * 0.10f
-        drawPlayerCard(c, 0, m, m, cw, ch)
-        drawPlayerCard(c, 1, w - m - cw, m, cw, ch)
+        val w = width.toFloat(); val h = height.toFloat()
         val cx = w / 2
-        val centerW = w - 2 * cw - 6 * m
-        // ساعت
         val timerTxt = when {
             game.matchMax > 0 -> { val s = max(0, ceil(game.matchLeft).toInt()); pad2(s / 60) + ":" + pad2(s % 60) }
             game.shotMax > 0f -> { val s = max(0, ceil(game.shotLeft).toInt()); pad2(s / 60) + ":" + pad2(s % 60) }
             else -> if (game.pro) "حرفه‌ای" else "ساده"
         }
-        val ph = top * 0.34f
-        val pw = min(centerW * 0.46f, top * 2.2f)
-        panel(c, cx - pw / 2, m, cx + pw / 2, m + ph, ph * 0.35f, 0xFF40C4FF.toInt())
-        val ccx = cx - pw * 0.30f; val ccy = m + ph / 2; val cr = ph * 0.24f
-        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = 0xFFE0F7FA.toInt()
-        c.drawCircle(ccx, ccy, cr, p)
-        c.drawLine(ccx, ccy, ccx, ccy - cr * 0.65f, p); c.drawLine(ccx, ccy, ccx + cr * 0.5f, ccy, p)
-        fitText(c, timerTxt, cx + pw * 0.08f, ccy, pw * 0.58f, ph * 0.5f, Color.WHITE)
-        // پیام
         var t = ""
         val nowN = System.nanoTime()
         if (hint.isNotEmpty() && nowN < hintUntil) t = hint
@@ -1067,6 +1099,34 @@ class GameView(
                 else -> "نوبت $who"
             }
         }
+        if (full) {
+            // حالت تمام صفحه: فقط یک نوار کوچک وضعیت روی لبه‌ی بالای میز
+            val ph = h * 0.055f; val pw = min(w * 0.5f, h * 1.1f)
+            val py = h * 0.012f
+            panel(c, cx - pw / 2, py, cx + pw / 2, py + ph, ph * 0.3f, 0xFF40C4FF.toInt(), 0xCC0C1D45.toInt(), 0xCC050C26.toInt())
+            val line = if (t.isEmpty()) timerTxt else "$timerTxt  |  $t"
+            fitText(c, line, cx, py + ph / 2, pw * 0.94f, ph * 0.5f, 0xFFFFE082.toInt())
+            val bch = h * 0.115f
+            drawChatBubble(c, 0, cx - pw / 2, py + ph - bch, pw, bch)
+            drawChatBubble(c, 1, cx - pw / 2, py + ph - bch, pw, bch)
+            drawChatBox(c)
+            drawFsButton(c)
+            return
+        }
+        val cw = w * 0.30f
+        val ch = top * 0.80f
+        val m = top * 0.10f
+        drawPlayerCard(c, 0, m, m, cw, ch)
+        drawPlayerCard(c, 1, w - m - cw, m, cw, ch)
+        val centerW = w - 2 * cw - 6 * m
+        val ph = top * 0.34f
+        val pw = min(centerW * 0.46f, top * 2.2f)
+        panel(c, cx - pw / 2, m, cx + pw / 2, m + ph, ph * 0.35f, 0xFF40C4FF.toInt())
+        val ccx = cx - pw * 0.30f; val ccy = m + ph / 2; val cr = ph * 0.24f
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = 0xFFE0F7FA.toInt()
+        c.drawCircle(ccx, ccy, cr, p)
+        c.drawLine(ccx, ccy, ccx, ccy - cr * 0.65f, p); c.drawLine(ccx, ccy, ccx + cr * 0.5f, ccy, p)
+        fitText(c, timerTxt, cx + pw * 0.08f, ccy, pw * 0.58f, ph * 0.5f, Color.WHITE)
         if (t.isNotEmpty()) {
             val my = m + ph + m * 0.6f
             val mh = ph * 1.05f
@@ -1076,6 +1136,7 @@ class GameView(
         }
         drawBallBar(c)
         drawChatBox(c)
+        drawFsButton(c)
     }
 
     private fun drawBanner(c: Canvas) {
@@ -1084,7 +1145,7 @@ class GameView(
         val inA = (bannerT / 0.28f).coerceIn(0f, 1f)
         val outA = ((2.8f - bannerT) / 0.45f).coerceIn(0f, 1f)
         val a = min(inA, outA)
-        val y = top + h * 0.06f + (1f - inA) * -30f
+        val y = top + h * (if (full) 0.13f else 0.06f) + (1f - inA) * -30f
         tp.reset(); tp.isAntiAlias = true; tp.typeface = Typeface.DEFAULT_BOLD; tp.textSize = h * 0.045f
         val tw = min(tp.measureText(bannerText), w * 0.8f)
         val col = if (bannerBad) 0xFFFF5252.toInt() else 0xFFFFD54F.toInt()
