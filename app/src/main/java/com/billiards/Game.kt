@@ -3,18 +3,19 @@ package com.billiards
 import kotlin.math.*
 
 /**
- * ثابت‌های میز و فیزیک — اندازه‌های قانونی WPA برای میز ۸ فوتی (استاندارد مسابقات):
- * زمین ۸۸×۴۴ اینچ و توپ ۲٫۲۵ اینچ (۵۷٫۱۵ میلی‌متر). پس ۱ اینچ ≈ ۲۲٫۷۳ واحد و ۱ واحد ≈ ۱٫۱۲ میلی‌متر.
- * (برای میز ۷ فوتی بار: R=28.8 ، A=92 ، M=68 ، G=7000 — برای ۹ فوتی: R=22.5 ، A=75 ، M=60 ، G=7724)
+ * ثابت‌های میز و فیزیک. زمین ۲۰۰۰×۱۰۰۰ واحد (نسبت ۲ به ۱ مثل میز واقعی) و توپ ۷۲ واحد (قطر).
+ * توپ ≈ ۳٫۶٪ طول میز است (مثل طرح رابط کاربری)؛ دهانه جیب‌ها نسبت به توپ همان نسبت قانونی را دارند
+ * (گوشه ≈ ۲ برابر قطر توپ، وسط ≈ ۲٫۳ برابر).
+ * برای توپ ریزتر و میز بزرگ‌تر (۹ فوت: R=22.5 ، A=75 ، M=60 ، G=7724 ، MAX_V=9000) مقدارها را عوض کن.
  */
 object T {
     const val W = 2000f          // طول سطح بازی
     const val H = 1000f          // عرض سطح بازی
-    const val R = 25.6f          // شعاع توپ (قطر ۲٫۲۵ اینچ ≈ ۵۱ واحد)
-    const val A = 84f            // دهانه جیب گوشه (روی دیواره)؛ بین فک‌ها ≈ ۴٫۷ اینچ
-    const val M = 67f            // نیم‌دهانه جیب وسط؛ بین فک‌ها ≈ ۵٫۴ اینچ
+    const val R = 36f            // شعاع توپ (قطر ۷۲ واحد ≈ ۳٫۶٪ طول میز)
+    const val A = 108f           // دهانه جیب گوشه (روی دیواره)
+    const val M = 88f            // نیم‌دهانه جیب وسط
     const val RJ = 6f            // گردی نوک فک جیب
-    const val G = 8779f          // شتاب گرانش به واحد بازی (۹٫۸۱ ÷ ۰٫۰۰۱۱۱۷۵)
+    const val G = 12358f         // شتاب گرانش به واحد بازی (۹٫۸۱ ÷ ۰٫۰۰۰۷۹۴)
     const val FOOT = 0.75f       // جای نقطه‌ی پا (رک) و نقطه‌ی سر (۰٫۲۵) به نسبت طول میز
     const val MU_S = 0.20f       // اصطکاک لغزشی توپ و نمد
     const val MU_R = 0.016f      // مقاومت غلتشی
@@ -22,8 +23,8 @@ object T {
     const val E_RAIL = 0.80f     // ضریب برگشت دیواره
     const val MU_RAIL = 0.14f    // اصطکاک دیواره
     const val MU_BB = 0.05f      // اصطکاک توپ به توپ (باعث throw و انتقال اسپین)
-    const val MAX_V = 9000f
-    const val MIN_V = 250f
+    const val MAX_V = 11500f
+    const val MIN_V = 320f
 
     fun speedFor(p: Float) = MIN_V + (MAX_V - MIN_V) * p.coerceIn(0f, 1f).pow(1.6f)
     fun powerFor(v: Float) = ((v - MIN_V) / (MAX_V - MIN_V)).coerceIn(0f, 1f).pow(1f / 1.6f)
@@ -94,8 +95,8 @@ class Game {
 
     /** مرکز سوراخ جیب‌ها: بالا-چپ، بالا-وسط، بالا-راست، پایین-چپ، پایین-وسط، پایین-راست */
     val pockets = arrayOf(
-        floatArrayOf(-12f, -12f), floatArrayOf(T.W / 2, -55f), floatArrayOf(T.W + 12f, -12f),
-        floatArrayOf(-12f, T.H + 12f), floatArrayOf(T.W / 2, T.H + 55f), floatArrayOf(T.W + 12f, T.H + 12f)
+        floatArrayOf(-12f, -12f), floatArrayOf(T.W / 2, -58f), floatArrayOf(T.W + 12f, -12f),
+        floatArrayOf(-12f, T.H + 12f), floatArrayOf(T.W / 2, T.H + 58f), floatArrayOf(T.W + 12f, T.H + 12f)
     )
 
     /** نوک فک جیب‌ها (دایره‌های کوچک سخت) */

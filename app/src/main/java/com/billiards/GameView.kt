@@ -86,6 +86,20 @@ class GameView(
     private var pbB = 0f
     private var lastW = 0
     private var lastH = 0
+    private var bot = 0f
+
+    // گفتگو (پیام سریع)
+    private var chL = 0f
+    private var chT = 0f
+    private var chR = 0f
+    private var chB = 0f
+    private var chatOpen = false
+    private var chatDownIn = false
+    private val chatMsg = arrayOf("", "")
+    private val chatUntil = longArrayOf(0L, 0L)
+    private var robotChatAt = 0L
+    private val phrases = arrayOf("سلام 👋", "بزن بریم!", "ضربه عالی 👏", "شانس آوردی 😅",
+        "خسته نباشی", "عجله نکن ⏳", "ای بابا 😬", "بازی خوبی بود 🤝")
     private var artStarted = false
 
     // منابع گرافیکی
@@ -135,23 +149,28 @@ class GameView(
     // ------------------------------------------------------------------ چیدمان
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         lastW = w; lastH = h
-        top = h * 0.15f
+        top = h * 0.14f
+        bot = h * 0.155f
         val fr = TableArt.FR
         val tw = T.W + 2 * fr
         val th = T.H + 2 * fr
-        scale = min(w / tw, (h - top * 0.9f) / th)
+        val availH = h - top - bot
+        scale = min(w * 0.84f / tw, availH / th)
         tLeft = (w - tw * scale) / 2f
-        tTop = top * 0.92f + ((h - top * 0.92f) - th * scale) / 2f
+        tTop = top + (availH - th * scale) / 2f
         ox = tLeft + fr * scale
         oy = tTop + fr * scale
         val margin = tLeft
         wgR = min(h * 0.11f, max(margin * 0.42f, h * 0.06f)).coerceAtLeast(40f)
-        wgX = if (margin >= wgR * 2.3f) w - margin / 2f else w - wgR - 12f
-        wgY = h * 0.66f
+        wgX = if (margin >= wgR * 2.3f) w - margin / 2f else w - wgR * 1.3f - 12f
+        wgY = top + availH * 0.04f + wgR * 1.35f
+        chL = wgX - wgR * 1.25f; chR = wgX + wgR * 1.25f
+        chT = wgY + wgR * 1.25f + wgR * 0.14f
+        chB = chT + wgR * 1.45f
         pbW = min(max(w * 0.035f, 46f), 84f)
         pbX = if (tLeft >= pbW * 2.6f) tLeft / 2f - pbW / 2f else 12f
         pbT = top + h * 0.11f
-        pbB = h - h * 0.09f
+        pbB = h - bot - h * 0.10f
         if (!artStarted) { artStarted = true; buildArt() }
     }
 
@@ -398,6 +417,7 @@ class GameView(
                 val cue = game.balls[0]
                 cue.x = parts[1].toFloat(); cue.y = parts[2].toFloat(); cue.inPlay = true; cue.sinkT = -1f
             }
+            "CHAT" -> showChat(1 - local, (parts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, phrases.size - 1))
             "CALL" -> game.calledPocket = parts[1].toInt()
             "SHOT" -> {
                 rAim = false
@@ -454,6 +474,23 @@ class GameView(
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (game.over) {
             if (e.actionMasked == MotionEvent.ACTION_UP) onExit?.invoke()
+            return true
+        }
+        // گفتگو: همیشه فعال (حتی وقتی نوبت حریف است)
+        if (chatOpen) {
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                for (i in phrases.indices) if (chatCell(i).contains(e.x, e.y)) { sendChat(i); break }
+                chatOpen = false
+            } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) chatOpen = false
+            return true
+        }
+        val inChat = e.x >= chL && e.x <= chR && e.y >= chT && e.y <= chB
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && inChat) { chatDownIn = true; return true }
+        if (chatDownIn) {
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                chatDownIn = false
+                if (inChat) { chatOpen = true; Sfx.play(Sfx.UI, 0.6f, 1.2f) }
+            } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) chatDownIn = false
             return true
         }
         val can = !game.shotActive && !waiting && game.turn == local && robotShot == null && pend == null
@@ -539,6 +576,7 @@ class GameView(
         if (game.pro) drawSpinWidget(c)
         drawHud(c)
         drawBanner(c)
+        if (chatOpen) drawChatPanel(c)
         if (game.over) drawOver(c)
         postInvalidateOnAnimation()
     }
@@ -551,12 +589,12 @@ class GameView(
             if (i == game.calledPocket) {
                 p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 9f
                 p.color = Color.argb((140 + 110 * pulse).toInt(), 255, 214, 0)
-                c.drawCircle(cx, cy, 52f * (1f + 0.22f * pulse), p)
-                p.strokeWidth = 4f; p.color = 0xFFFFD54F.toInt(); c.drawCircle(cx, cy, 52f, p)
+                c.drawCircle(cx, cy, 62f * (1f + 0.22f * pulse), p)
+                p.strokeWidth = 4f; p.color = 0xFFFFD54F.toInt(); c.drawCircle(cx, cy, 62f, p)
             } else if (needsCall() && game.calledPocket == -1) {
                 p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 5f
                 p.color = Color.argb((50 + 100 * pulse).toInt(), 255, 255, 255)
-                c.drawCircle(cx, cy, 56f, p)
+                c.drawCircle(cx, cy, 66f, p)
             }
         }
     }
@@ -731,12 +769,12 @@ class GameView(
 
     private fun drawPower(c: Canvas) {
         val h = height.toFloat()
-        glass(c, pbX - 10f, pbT - 14f, pbX + pbW + 10f, pbB + 14f, pbW * 0.7f, 0x6640C4FF)
+        panel(c, pbX - pbW * 0.6f, pbT - h * 0.095f, pbX + pbW * 1.6f, pbB + h * 0.085f, pbW * 0.45f, 0xFF40C4FF.toInt())
         p.reset(); p.isAntiAlias = true
         p.color = 0x33FFFFFF
         rf.set(pbX, pbT, pbX + pbW, pbB); c.drawRoundRect(rf, pbW / 2, pbW / 2, p)
         val ky = pbT + (pbB - pbT) * aPow
-        p.shader = LinearGradient(0f, pbT, 0f, pbB, intArrayOf(0xFF00E676.toInt(), 0xFFFFEB3B.toInt(), 0xFFFF1744.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, pbT, 0f, pbB, intArrayOf(0xFF00E5FF.toInt(), 0xFF2979FF.toInt(), 0xFF7C4DFF.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
         rf.set(pbX, pbT, pbX + pbW, max(ky, pbT + pbW / 2)); c.drawRoundRect(rf, pbW / 2, pbW / 2, p)
         p.shader = null
         p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = 0x99FFFFFF.toInt()
@@ -745,7 +783,7 @@ class GameView(
         c.drawCircle(pbX + pbW / 2, ky, pbW * 0.74f, p)
         p.color = if (powerDrag) 0xFFFF1744.toInt() else 0xFF00B0FF.toInt()
         c.drawCircle(pbX + pbW / 2, ky, pbW * 0.54f, p)
-        fitText(c, "قدرت", pbX + pbW / 2, pbT - h * 0.055f, pbW * 2.4f, h * 0.04f, Color.WHITE)
+        fitText(c, "قدرت ضربه", pbX + pbW / 2, pbT - h * 0.055f, pbW * 2.4f, h * 0.04f, Color.WHITE)
         fitText(c, "${(aPow * 100).toInt()}٪", pbX + pbW / 2, ky, pbW * 0.9f, pbW * 0.42f, Color.WHITE)
         fitText(c, "بکش پایین", pbX + pbW / 2, pbB + h * 0.055f, pbW * 2.6f, h * 0.034f, 0xAAFFFFFF.toInt())
     }
@@ -753,8 +791,8 @@ class GameView(
     private fun drawSpinWidget(c: Canvas) {
         val mine = game.turn == local && !game.shotActive && !waiting
         val h = height.toFloat()
-        glass(c, wgX - wgR * 1.25f, wgY - wgR * 1.35f, wgX + wgR * 1.25f, wgY + wgR * 1.25f, wgR * 0.5f,
-            if (mine) 0xAA40C4FF.toInt() else 0x44FFFFFF)
+        panel(c, wgX - wgR * 1.25f, wgY - wgR * 1.35f, wgX + wgR * 1.25f, wgY + wgR * 1.25f, wgR * 0.28f,
+            if (mine) 0xFF40C4FF.toInt() else 0x66FFFFFF)
         rf.set(wgX - wgR, wgY - wgR, wgX + wgR, wgY + wgR)
         c.drawBitmap(hudSprites[0], null, rf, bp)
         p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0x55000000
@@ -773,11 +811,121 @@ class GameView(
         return "${s / 60}:${if (r < 10) "0" else ""}$r"
     }
 
+    private fun pad2(v: Int) = if (v < 10) "0$v" else "$v"
+
+    private fun chamfer(l: Float, t: Float, r: Float, b: Float, cut: Float) {
+        path.reset()
+        path.moveTo(l + cut, t); path.lineTo(r - cut, t); path.lineTo(r, t + cut)
+        path.lineTo(r, b - cut); path.lineTo(r - cut, b); path.lineTo(l + cut, b)
+        path.lineTo(l, b - cut); path.lineTo(l, t + cut); path.close()
+    }
+
+    /** قاب تزئینی با گوشه‌های بریده، حاشیه نئونی، خط طلایی داخلی و الماس‌های وسط. */
+    private fun panel(c: Canvas, l: Float, t: Float, r: Float, b: Float, cut: Float, border: Int,
+                      fillTop: Int = 0xEE0C1D45.toInt(), fillBot: Int = 0xEE050C26.toInt()) {
+        chamfer(l, t, r, b, cut)
+        p.reset(); p.isAntiAlias = true
+        p.shader = LinearGradient(0f, t, 0f, b, fillTop, fillBot, Shader.TileMode.CLAMP)
+        c.drawPath(path, p)
+        p.shader = null; p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = border
+        c.drawPath(path, p)
+        chamfer(l + 6f, t + 6f, r - 6f, b - 6f, max(cut - 4f, 2f))
+        p.strokeWidth = 1.5f; p.color = 0x55FFD54F
+        c.drawPath(path, p)
+        p.style = Paint.Style.FILL; p.color = border
+        val cx = (l + r) / 2; val d = min(10f, (b - t) * 0.12f)
+        for (yy in floatArrayOf(t, b)) {
+            path.reset()
+            path.moveTo(cx - d, yy); path.lineTo(cx, yy - d * 0.9f); path.lineTo(cx + d, yy); path.lineTo(cx, yy + d * 0.9f); path.close()
+            c.drawPath(path, p)
+        }
+    }
+
+    // ------------------------------------------------------------------ گفتگو
+    private fun showChat(i: Int, idx: Int) {
+        chatMsg[i] = phrases[idx]
+        chatUntil[i] = System.nanoTime() + 4_000_000_000L
+        Sfx.play(Sfx.UI, 0.5f, 1.4f)
+    }
+
+    private fun sendChat(idx: Int) {
+        showChat(local, idx)
+        if (mode == 1) BtLink.send("CHAT|$idx")
+        else if (robotChatAt == 0L && rnd.nextInt(10) < 6) robotChatAt = System.nanoTime() + 1_500_000_000L
+    }
+
+    private fun chatCell(i: Int): RectF {
+        val w = width.toFloat(); val h = height.toFloat()
+        val pl = w * 0.22f; val pr = w * 0.78f; val pt = h * 0.20f; val pb = h * 0.86f
+        val gap = h * 0.022f
+        val head = (pb - pt) * 0.16f
+        val cw = ((pr - pl) - gap * 3) / 2f
+        val chh = ((pb - pt) - head - gap * 5) / 4f
+        val col = i % 2; val row = i / 2
+        val x = pl + gap + col * (cw + gap)
+        val y = pt + head + gap + row * (chh + gap)
+        return RectF(x, y, x + cw, y + chh)
+    }
+
+    private fun drawChatPanel(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        p.reset(); p.color = 0xAA000000.toInt(); c.drawRect(0f, 0f, w, h, p)
+        panel(c, w * 0.22f, h * 0.20f, w * 0.78f, h * 0.86f, h * 0.04f, 0xFFFFD54F.toInt())
+        fitText(c, "پیام سریع", w / 2, h * 0.20f + h * 0.66f * 0.085f, w * 0.4f, h * 0.05f, Color.WHITE)
+        for (i in phrases.indices) {
+            val r = chatCell(i)
+            panel(c, r.left, r.top, r.right, r.bottom, r.height() * 0.22f, 0xFF40C4FF.toInt())
+            fitText(c, phrases[i], r.centerX(), r.centerY(), r.width() * 0.9f, r.height() * 0.42f, Color.WHITE)
+        }
+    }
+
+    private fun drawChatBox(c: Canvas) {
+        val now = System.nanoTime()
+        if (robotChatAt != 0L && now >= robotChatAt) {
+            robotChatAt = 0L
+            if (mode == 0) showChat(1 - local, intArrayOf(0, 1, 2, 4, 7)[rnd.nextInt(5)])
+        }
+        val bh = chB - chT
+        val cx = (chL + chR) / 2
+        panel(c, chL, chT, chR, chB, bh * 0.14f, if (chatOpen) 0xFFFFD54F.toInt() else 0xFF40C4FF.toInt())
+        fitText(c, "گفتگو", cx, chT + bh * 0.17f, (chR - chL) * 0.8f, bh * 0.17f, Color.WHITE)
+        val iw = bh * 0.42f; val ih = bh * 0.30f; val iy = chT + bh * 0.36f
+        p.reset(); p.isAntiAlias = true; p.color = 0xFF29B6F6.toInt()
+        rf.set(cx - iw / 2, iy, cx + iw / 2, iy + ih); c.drawRoundRect(rf, ih * 0.35f, ih * 0.35f, p)
+        path.reset()
+        path.moveTo(cx - iw * 0.25f, iy + ih - 1f); path.lineTo(cx - iw * 0.36f, iy + ih + ih * 0.38f); path.lineTo(cx - iw * 0.02f, iy + ih - 1f); path.close()
+        c.drawPath(path, p)
+        p.color = Color.WHITE
+        for (k in -1..1) c.drawCircle(cx + k * iw * 0.22f, iy + ih * 0.5f, ih * 0.09f, p)
+        fitText(c, "پیام سریع", cx, chT + bh * 0.88f, (chR - chL) * 0.8f, bh * 0.12f, 0xAAB0BEC5.toInt())
+    }
+
+    private fun drawChatBubble(c: Canvas, i: Int, x: Float, y: Float, cw: Float, ch: Float) {
+        val now = System.nanoTime()
+        if (chatUntil[i] <= now) return
+        val left = (i == 0)
+        val txt = chatMsg[i]
+        tp.reset(); tp.isAntiAlias = true; tp.typeface = Typeface.DEFAULT_BOLD; tp.textSize = ch * 0.30f
+        val tw = tp.measureText(txt)
+        val bw = tw + ch * 0.6f; val bh = ch * 0.62f
+        val bx = if (left) x + ch * 0.3f else x + cw - ch * 0.3f - bw
+        val by = y + ch + 10f
+        val a = ((chatUntil[i] - now) / 400_000_000f).coerceIn(0f, 1f)
+        p.reset(); p.isAntiAlias = true; p.color = ca(0xFFFFFFFF.toInt(), 0.95f * a)
+        rf.set(bx, by, bx + bw, by + bh); c.drawRoundRect(rf, bh * 0.4f, bh * 0.4f, p)
+        val tx = if (left) bx + ch * 0.45f else bx + bw - ch * 0.45f
+        path.reset(); path.moveTo(tx - 10f, by + 1f); path.lineTo(tx, by - 13f); path.lineTo(tx + 10f, by + 1f); path.close()
+        c.drawPath(path, p)
+        tp.color = ca(0xFF10203F.toInt(), a); tp.textAlign = Paint.Align.CENTER
+        c.drawText(txt, bx + bw / 2, by + bh * 0.5f + tp.textSize * 0.35f, tp)
+    }
+
+    // ------------------------------------------------------------------ کارت بازیکن‌ها
     private fun drawPlayerCard(c: Canvas, i: Int, x: Float, y: Float, cw: Float, ch: Float) {
         val act = game.turn == i && !game.over
         val pulse = 0.5f + 0.5f * sin(tAnim * 6f)
-        glass(c, x, y, x + cw, y + ch, ch * 0.32f, if (act) 0xFF00E5FF.toInt() else 0x55FFFFFF,
-            if (act) 0xDD0E3B5A.toInt() else 0xBB0B1636.toInt())
+        panel(c, x, y, x + cw, y + ch, ch * 0.22f, if (act) 0xFF00E5FF.toInt() else 0x8840A9FF.toInt(),
+            if (act) 0xEE0E3B5A.toInt() else 0xEE0C1D45.toInt())
         val ar = ch * 0.40f
         val ax = if (i == 0) x + ch * 0.52f else x + cw - ch * 0.52f
         val ay = y + ch * 0.5f
@@ -799,50 +947,111 @@ class GameView(
             c.drawArc(rf, -90f, 360f * frac, false, p)
             fitText(c, ceil(game.shotLeft).toInt().toString(), ax, ay + ar * 1.38f, ar, ar * 0.5f, col)
         }
-        val tx = if (i == 0) x + ch * 1.08f else x + 14f
-        val tw = cw - ch * 1.08f - 14f
-        // نام + سطح
-        val nm = names[i]
-        tp.reset(); tp.isAntiAlias = true; tp.typeface = Typeface.DEFAULT_BOLD; tp.textSize = ch * 0.27f; tp.color = Color.WHITE
+        val tx = if (i == 0) x + ch * 1.08f else x + cw - ch * 1.08f
+        val tw = cw - ch * 1.08f - 16f
+        tp.reset(); tp.isAntiAlias = true; tp.typeface = Typeface.DEFAULT_BOLD; tp.textSize = ch * 0.28f; tp.color = Color.WHITE
         tp.textAlign = if (i == 0) Paint.Align.LEFT else Paint.Align.RIGHT
+        val nm = names[i]
         val m = tp.measureText(nm)
         if (m > tw) tp.textSize = tp.textSize * tw / m
-        c.drawText(nm, if (i == 0) tx else x + cw - ch * 1.08f, y + ch * 0.36f, tp)
-        // سینی توپ‌های وارد شده
+        c.drawText(nm, tx, y + ch * 0.43f, tp)
         val g = game.group[i]
-        val sz = min(ch * 0.2f, tw / 8f)
-        val x0 = if (i == 0) tx else x + cw - ch * 1.08f - sz * 7.4f
-        if (g == 0) {
-            tp.textSize = ch * 0.19f; tp.color = 0xAAB0BEC5.toInt()
-            tp.textAlign = if (i == 0) Paint.Align.LEFT else Paint.Align.RIGHT
-            c.drawText("گروه: نامشخص", if (i == 0) tx else x + cw - ch * 1.08f, y + ch * 0.76f, tp)
-        } else {
-            val ids = if (g == 1) 1..7 else 9..15
-            var kk = 0
-            for (id in ids) {
-                val bx = x0 + kk * sz * 1.06f; kk++
-                val by = y + ch * 0.62f
-                val inP = game.balls[id].inPlay
-                rf.set(bx, by, bx + sz, by + sz)
-                if (inP) {
-                    p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0x44FFFFFF
-                    c.drawCircle(bx + sz / 2, by + sz / 2, sz / 2, p)
-                } else c.drawBitmap(hudSprites[id], null, rf, bp)
-            }
+        val gl = when (g) {
+            1 -> "گروه: خالی  •  گل‌شده ${game.potted(1)}/7"
+            2 -> "گروه: راه‌راه  •  گل‌شده ${game.potted(2)}/7"
+            else -> "گروه: نامشخص"
         }
+        tp.textSize = ch * 0.19f; tp.color = 0xFFB0BEC5.toInt()
+        val m2 = tp.measureText(gl)
+        if (m2 > tw) tp.textSize = tp.textSize * tw / m2
+        c.drawText(gl, tx, y + ch * 0.76f, tp)
+        drawChatBubble(c, i, x, y, cw, ch)
+    }
+
+    // ------------------------------------------------------------------ نوار توپ‌ها (پایین)
+    private fun drawTray(c: Canvas, pi: Int, xa: Float, xb: Float, t: Float, b: Float, title: String) {
+        val bh = b - t
+        fitText(c, title, (xa + xb) / 2, t + bh * 0.17f, xb - xa, bh * 0.16f, 0xFFFFE082.toInt())
+        val g = game.group[pi]
+        val cwid = (xb - xa) / 7f
+        val sz = min(cwid * 0.84f, bh * 0.36f)
+        val cy = t + bh * 0.52f
+        for (k in 0 until 7) {
+            val cx = xa + cwid * (k + 0.5f)
+            if (g == 0) {
+                p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0x44FFFFFF
+                c.drawCircle(cx, cy, sz / 2, p)
+                continue
+            }
+            val id = if (g == 1) k + 1 else k + 9
+            val potted = !game.balls[id].inPlay
+            p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f
+            p.color = if (potted) 0x6600E676 else 0xCC40C4FF.toInt()
+            c.drawCircle(cx, cy, sz * 0.58f, p)
+            rf.set(cx - sz / 2, cy - sz / 2, cx + sz / 2, cy + sz / 2)
+            bp.alpha = if (potted) 110 else 255
+            c.drawBitmap(hudSprites[id], null, rf, bp)
+            bp.alpha = 255
+            fitText(c, if (potted) "✓ گل‌شده" else "باقی", cx, t + bh * 0.86f, cwid * 0.98f, bh * 0.12f,
+                if (potted) 0xFF00E676.toInt() else 0xAAB0BEC5.toInt())
+        }
+        if (g == 0) fitText(c, "گروه هنوز مشخص نشده", (xa + xb) / 2, t + bh * 0.86f, xb - xa, bh * 0.12f, 0xAAB0BEC5.toInt())
+    }
+
+    private fun drawBallBar(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val bh = bot * 0.90f
+        val l = w * 0.05f; val r = w * 0.95f
+        val t = h - bh - bot * 0.06f; val b = t + bh
+        panel(c, l, t, r, b, bh * 0.16f, 0xFF40A9FF.toInt())
+        val tw = r - l
+        val x1 = l + tw * 0.405f; val x2 = l + tw * 0.595f
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0x5540C4FF
+        c.drawLine(x1, t + bh * 0.12f, x1, b - bh * 0.12f, p)
+        c.drawLine(x2, t + bh * 0.12f, x2, b - bh * 0.12f, p)
+        drawTray(c, local, l + tw * 0.015f, x1 - tw * 0.012f, t, b, "توپ‌های من")
+        drawTray(c, 1 - local, x2 + tw * 0.012f, r - tw * 0.015f, t, b, "توپ‌های حریف")
+        // توپ مشترک (۸)
+        val cx = (x1 + x2) / 2
+        fitText(c, "توپ‌های مشترک", cx, t + bh * 0.17f, x2 - x1, bh * 0.16f, 0xFFFFE082.toInt())
+        val sz = min((x2 - x1) * 0.30f, bh * 0.36f)
+        val cy = t + bh * 0.52f
+        val potted = !game.balls[8].inPlay
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f
+        p.color = if (potted) 0x6600E676 else 0xCC40C4FF.toInt()
+        c.drawCircle(cx, cy, sz * 0.58f, p)
+        rf.set(cx - sz / 2, cy - sz / 2, cx + sz / 2, cy + sz / 2)
+        bp.alpha = if (potted) 110 else 255
+        c.drawBitmap(hudSprites[8], null, rf, bp)
+        bp.alpha = 255
+        fitText(c, if (potted) "✓ گل‌شده" else "باقی", cx, t + bh * 0.86f, x2 - x1, bh * 0.12f,
+            if (potted) 0xFF00E676.toInt() else 0xAAB0BEC5.toInt())
     }
 
     private fun drawHud(c: Canvas) {
         val w = width.toFloat()
-        val cw = w * 0.32f
-        val ch = top * 0.84f
-        val m = top * 0.08f
+        val cw = w * 0.30f
+        val ch = top * 0.80f
+        val m = top * 0.10f
         drawPlayerCard(c, 0, m, m, cw, ch)
         drawPlayerCard(c, 1, w - m - cw, m, cw, ch)
-        val centerW = w - 2 * cw - 4 * m
-        val tag = (if (game.pro) "حرفه‌ای" else "ساده") +
-                (if (game.matchMax > 0) "  •  ${clockText(ceil(game.matchLeft).toInt())}" else "")
-        fitText(c, tag, w / 2, top * 0.24f, centerW, top * 0.20f, if (game.pro) 0xFFFF80AB.toInt() else 0xFF80D8FF.toInt())
+        val cx = w / 2
+        val centerW = w - 2 * cw - 6 * m
+        // ساعت
+        val timerTxt = when {
+            game.matchMax > 0 -> { val s = max(0, ceil(game.matchLeft).toInt()); pad2(s / 60) + ":" + pad2(s % 60) }
+            game.shotMax > 0f -> { val s = max(0, ceil(game.shotLeft).toInt()); pad2(s / 60) + ":" + pad2(s % 60) }
+            else -> if (game.pro) "حرفه‌ای" else "ساده"
+        }
+        val ph = top * 0.34f
+        val pw = min(centerW * 0.46f, top * 2.2f)
+        panel(c, cx - pw / 2, m, cx + pw / 2, m + ph, ph * 0.35f, 0xFF40C4FF.toInt())
+        val ccx = cx - pw * 0.30f; val ccy = m + ph / 2; val cr = ph * 0.24f
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = 0xFFE0F7FA.toInt()
+        c.drawCircle(ccx, ccy, cr, p)
+        c.drawLine(ccx, ccy, ccx, ccy - cr * 0.65f, p); c.drawLine(ccx, ccy, ccx + cr * 0.5f, ccy, p)
+        fitText(c, timerTxt, cx + pw * 0.08f, ccy, pw * 0.58f, ph * 0.5f, Color.WHITE)
+        // پیام
         var t = ""
         val nowN = System.nanoTime()
         if (hint.isNotEmpty() && nowN < hintUntil) t = hint
@@ -852,13 +1061,21 @@ class GameView(
                 waiting -> "در انتظار حریف…"
                 mode == 0 && game.turn == 1 -> "ربات فکر می‌کند…"
                 needsCall() && game.calledPocket == -1 -> "جیب توپ ۸ را انتخاب کن"
-                game.inHand && game.turn == local -> "توپ سفید را قرار بده"
+                game.inHand && game.turn == local -> "نوبت شماست  |  توپ سفید را قرار بده"
                 game.inHand -> "$who توپ در دست دارد"
-                game.turn == local -> "جهت را بچرخان، قدرت را بکش پایین و رها کن"
+                game.turn == local -> "نوبت شماست  |  جهت را بچرخان و قدرت را بکش"
                 else -> "نوبت $who"
             }
         }
-        if (t.isNotEmpty()) fitText(c, t, w / 2, top * 0.62f, centerW, top * 0.25f, 0xFFFFE082.toInt())
+        if (t.isNotEmpty()) {
+            val my = m + ph + m * 0.6f
+            val mh = ph * 1.05f
+            val mw = centerW * 0.98f
+            panel(c, cx - mw / 2, my, cx + mw / 2, my + mh, mh * 0.3f, 0xFF40C4FF.toInt())
+            fitText(c, t, cx, my + mh / 2, mw * 0.92f, mh * 0.46f, 0xFFFFE082.toInt())
+        }
+        drawBallBar(c)
+        drawChatBox(c)
     }
 
     private fun drawBanner(c: Canvas) {
