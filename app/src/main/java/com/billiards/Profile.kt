@@ -16,7 +16,36 @@ object Profile {
     }
 
     fun wallet(p: SharedPreferences) = p.getInt("wallet", 0)
-    fun avatar(p: SharedPreferences) = p.getInt("avatar", 0).coerceIn(0, AvatarArt.COUNT - 1)
+    const val CUSTOM = -1
+    fun avatar(p: SharedPreferences): Int {
+        val a = p.getInt("avatar", 0)
+        return if (a == CUSTOM && AvatarArt.photo != null) CUSTOM else a.coerceIn(0, AvatarArt.COUNT - 1)
+    }
+
+    /** عکس پروفایل را از گالری می‌گیرد، مربع برش می‌دهد و در حافظه‌ی برنامه ذخیره می‌کند. */
+    fun savePhoto(ctx: android.content.Context, uri: android.net.Uri): Boolean = try {
+        val o = android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true
+        ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+        var ss = 1
+        while (o.outWidth / (ss * 2) >= 512 && o.outHeight / (ss * 2) >= 512) ss *= 2
+        val o2 = android.graphics.BitmapFactory.Options(); o2.inSampleSize = ss
+        val src = ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o2) }
+        if (src == null) false else {
+            val side = minOf(src.width, src.height)
+            val sq = android.graphics.Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+            val out = android.graphics.Bitmap.createScaledBitmap(sq, 400, 400, true)
+            java.io.FileOutputStream(java.io.File(ctx.filesDir, "profile_photo.png")).use { out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            AvatarArt.photo = out
+            true
+        }
+    } catch (e: Throwable) { false }
+
+    fun loadPhoto(ctx: android.content.Context) {
+        try {
+            val f = java.io.File(ctx.filesDir, "profile_photo.png")
+            if (f.exists()) AvatarArt.photo = android.graphics.BitmapFactory.decodeFile(f.path)
+        } catch (e: Throwable) { }
+    }
     fun name(p: SharedPreferences) = p.getString("name", "بازیکن") ?: "بازیکن"
 
     fun addResult(p: SharedPreferences, won: Boolean, draw: Boolean) {

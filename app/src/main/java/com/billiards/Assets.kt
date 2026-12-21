@@ -26,5 +26,6 @@ object Assets {
 
     fun init(ctx: Context) {
         AvatarArt.imgAvatar = get(ctx.applicationContext, "avatar")
+        if (AvatarArt.photo == null) Profile.loadPhoto(ctx.applicationContext)
     }
 }

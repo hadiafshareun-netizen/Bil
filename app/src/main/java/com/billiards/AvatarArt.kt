@@ -10,6 +10,7 @@ object AvatarArt {
     val NAMES = arrayOf("ربات", "نینجا", "فضانورد", "روباه", "گرگ شب", "جادوگر", "سلطان", "بازیکن حرفه‌ای", "قهرمان آبی")
     const val COUNT = 9
     var imgAvatar: Bitmap? = null
+    var photo: Bitmap? = null   // عکس انتخابی بازیکن از گالری
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val rf = RectF()
@@ -34,6 +35,7 @@ object AvatarArt {
         path.reset(); path.addCircle(0f, 0f, 100f, Path.Direction.CW)
         c.clipPath(path)
         when (id) {
+            -1 -> photoAv(c, t)
             0 -> robot(c, t); 1 -> ninja(c, t); 2 -> astro(c, t); 3 -> fox(c, t)
             4 -> wolf(c, t); 5 -> wizard(c, t); 6 -> king(c, t); 7 -> pro(c, t); else -> imgAv(c, t)
         }
@@ -58,6 +60,14 @@ object AvatarArt {
             reset(); p.color = ca(col, 0.5f + 0.5f * abs(sin(t * 2f + i)))
             c.drawCircle(x, y, s, p)
         }
+    }
+
+    private fun photoAv(c: Canvas, t: Float) {
+        bg(c, k(0xFF0B1F6B), k(0xFF040A28))
+        val b = photo ?: return
+        reset(); p.isFilterBitmap = true
+        rf.set(-100f, -100f, 100f, 100f)
+        c.drawBitmap(b, null, rf, p)
     }
 
     private fun imgAv(c: Canvas, t: Float) {

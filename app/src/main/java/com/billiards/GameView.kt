@@ -50,6 +50,8 @@ class GameView(
     private var spinY = 0f
     private var spinDrag = false
     private var consumed = false
+    private var freeMove = false   // توپ سفید تا قبل از ضربه قابل جابجایی است
+    private var moveDrag = false
     private var dialOn = false
     private var dialPrev = 0f
     private var powerDrag = false
@@ -249,6 +251,10 @@ class GameView(
         game.pro && game.turn == local && game.group[local] != 0 &&
                 game.remaining(game.group[local]) == 0 && game.balls[8].inPlay
 
+    /** توپ سفید قابل جابجایی است: شروع بازی (پشت خط) یا بعد از خطا، تا وقتی به توپ ضربه نزده‌ای */
+    private fun canMoveCue(): Boolean = game.turn == local && !waiting && !game.shotActive && !game.over &&
+            robotShot == null && pend == null && (game.breakShot || freeMove)
+
     private fun humanAim() = game.turn == local && !waiting && !game.shotActive && !game.over &&
             !game.inHand && robotShot == null && pend == null
 
@@ -267,6 +273,8 @@ class GameView(
         if (dt > 0.05f) dt = 0.05f
         tAnim += dt
         game.tick(dt, waiting)
+        if (game.turn != local || game.shotActive || game.over) freeMove = false
+        else if (game.inHand) freeMove = true
 
         // ضربه در حال انجام: چوب به جلو می‌رود و بعد توپ حرکت می‌کند
         val pd = pend
@@ -428,7 +436,7 @@ class GameView(
         when (parts[0]) {
             "NAME" -> {
                 names[1 - local] = parts.getOrElse(1) { "حریف" }
-                if (parts.size > 2) avatars[1 - local] = parts[2].toIntOrNull() ?: 0
+                if (parts.size > 2) avatars[1 - local] = (parts[2].toIntOrNull() ?: 0).coerceIn(0, AvatarArt.COUNT - 1)
                 if (local == 0) {
                     BtLink.send("CFG|${if (game.pro) 1 else 0}|${game.shotMax.toInt()}|${game.matchMax}")
                     BtLink.send("STATE|" + game.serialize())
@@ -492,7 +500,8 @@ class GameView(
 
     private fun placeAt(tx: Float, ty: Float) {
         val cue = game.balls[0]
-        if (game.placeCue(tx, ty) && mode == 1) sendThrottled("PLACE|${cue.x}|${cue.y}")
+        val lx = if (game.breakShot && !game.inHand) min(tx, T.W * 0.25f) else tx
+        if (game.placeCue(lx, ty) && mode == 1) sendThrottled("PLACE|${cue.x}|${cue.y}")
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -545,6 +554,8 @@ class GameView(
                     consumed = true
                 } else if (game.inHand) {
                     placeAt(tx, ty)
+                } else if (canMoveCue() && !game.inHand && hypot(tx - cue.x, ty - cue.y) < 75f) {
+                    moveDrag = true
                 } else if (hypot(tx - cue.x, ty - cue.y) > 60f) {
                     dialOn = true
                     dialPrev = atan2(ty - cue.y, tx - cue.x)
@@ -554,6 +565,7 @@ class GameView(
                 if (spinDrag) setSpin(e.x, e.y)
                 else if (powerDrag) setPower(e.y)
                 else if (consumed) { }
+                else if (moveDrag) placeAt(tx, ty)
                 else if (game.inHand) placeAt(tx, ty)
                 else if (dialOn) {
                     if (hypot(tx - cue.x, ty - cue.y) > 60f) {
@@ -567,7 +579,10 @@ class GameView(
                 }
             }
             MotionEvent.ACTION_UP -> {
-                if (spinDrag) spinDrag = false
+                if (moveDrag) {
+                    moveDrag = false
+                    if (mode == 1) BtLink.send("PLACE|${cue.x}|${cue.y}")
+                } else if (spinDrag) spinDrag = false
                 else if (powerDrag) {
                     powerDrag = false
                     if (aPow > 0.04f) fire(cue) else aPow = 0f
@@ -578,7 +593,7 @@ class GameView(
                 dialOn = false; consumed = false
             }
             MotionEvent.ACTION_CANCEL -> {
-                spinDrag = false; powerDrag = false; dialOn = false; consumed = false
+                spinDrag = false; powerDrag = false; dialOn = false; consumed = false; moveDrag = false
                 aPow = 0f
             }
         }
@@ -600,6 +615,7 @@ class GameView(
         if (tb != null) {
             drawPocketMarks(c)
             drawBalls(c)
+            if (canMoveCue()) drawMoveHint(c)
             drawAimAndCue(c)
             drawParticles(c)
         }
@@ -612,6 +628,22 @@ class GameView(
         if (chatOpen) drawChatPanel(c)
         if (game.over) drawOver(c)
         postInvalidateOnAnimation()
+    }
+
+    private fun drawMoveHint(c: Canvas) {
+        val cue = game.balls[0]
+        val pulse = 0.5f + 0.5f * sin(tAnim * 4f)
+        if (game.breakShot && !game.inHand) {
+            val x = T.W * 0.25f
+            p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 5f
+            p.color = Color.argb(120, 255, 255, 255)
+            p.pathEffect = DashPathEffect(floatArrayOf(26f, 20f), 0f)
+            c.drawLine(x, 40f, x, T.H - 40f, p)
+            p.pathEffect = null
+        }
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 6f
+        p.color = Color.argb((110 + 120 * pulse).toInt(), 0, 229, 255)
+        c.drawCircle(cue.x, cue.y, T.R * (1.55f + 0.25f * pulse), p)
     }
 
     private fun drawPocketMarks(c: Canvas) {
@@ -1095,6 +1127,8 @@ class GameView(
                 needsCall() && game.calledPocket == -1 -> "جیب توپ ۸ را انتخاب کن"
                 game.inHand && game.turn == local -> "نوبت شماست  |  توپ سفید را قرار بده"
                 game.inHand -> "$who توپ در دست دارد"
+                game.turn == local && game.breakShot -> "نوبت شماست  |  توپ سفید را پشت خط جابجا کن، بعد بزن"
+                game.turn == local && freeMove -> "نوبت شماست  |  توپ سفید را بکش و جابجا کن، بعد بزن"
                 game.turn == local -> "نوبت شماست  |  جهت را بچرخان و قدرت را بکش"
                 else -> "نوبت $who"
             }

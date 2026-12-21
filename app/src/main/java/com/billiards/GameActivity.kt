@@ -48,7 +48,7 @@ class GameActivity : Activity() {
                 finish()
             }
             BtLink.setListener { line -> v.onMessage(line) }
-            BtLink.send("NAME|$my|$myAvatar")
+            BtLink.send("NAME|$my|${if (myAvatar < 0) 0 else myAvatar}")
         }
     }
 
