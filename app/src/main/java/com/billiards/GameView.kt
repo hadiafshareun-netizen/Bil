@@ -591,7 +591,7 @@ class GameView(
         val bg = bgBmp
         if (bg != null) c.drawBitmap(bg, 0f, 0f, null) else c.drawColor(0xFF080C20.toInt())
         val tb = tableBmp
-        if (tb != null) c.drawBitmap(tb, tLeft, tTop, bp)
+        if (tb != null) c.drawBitmap(tb, ox - TableArt.PAD * scale, oy - TableArt.PAD * scale, bp)
         else fitText(c, "در حال آماده‌سازی میز…", width / 2f, height / 2f, width * 0.8f, height * 0.06f, 0xCCFFFFFF.toInt())
 
         c.save()
