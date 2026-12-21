@@ -25,7 +25,7 @@ class GameView(
     var onOver: ((Int) -> Unit)? = null
     var tableStyle: TableArt.Style = TableArt.styles[0]
     var cueStyle: CueArt.Style = CueArt.styles[0]
-    var guideMode = 2            // 0 خاموش ، 1 کوتاه ، 2 کامل
+    var guideMode = 1            // 0 بدون نشانه‌گیری ، 1 راهنمای ضربه (سخت‌تر: کوتاه و بدون بازتاب)
     private var overSent = false
 
     private val STEP = 1f / 600f
@@ -711,37 +711,30 @@ class GameView(
         val ty = if (dy > 0.0001f) (T.H - T.R - cue.y) / dy else if (dy < -0.0001f) (T.R - cue.y) / dy else 1e9f
         val tRail = min(tx, ty)
         val t = min(tHit, tRail).coerceAtLeast(0f)
-        val ex = cue.x + dx * t; val ey = cue.y + dy * t
         val col = if (remote) 0xCCFFB74D.toInt() else 0xDDFFFFFF.toInt()
         p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = col
         p.pathEffect = DashPathEffect(floatArrayOf(20f, 14f), -tAnim * 70f)
+        // راهنمای سخت‌تر: خط هدف فقط تا فاصله‌ی محدود دیده می‌شود
+        val maxL = 650f
+        if (t > maxL) {
+            c.drawLine(cue.x, cue.y, cue.x + dx * maxL, cue.y + dy * maxL, p)
+            p.pathEffect = null
+            return
+        }
+        val ex = cue.x + dx * t; val ey = cue.y + dy * t
         c.drawLine(cue.x, cue.y, ex, ey, p)
         p.pathEffect = null
-        p.strokeWidth = 3f
-        c.drawCircle(ex, ey, T.R, p)
-        p.style = Paint.Style.FILL; p.color = 0x22FFFFFF; c.drawCircle(ex, ey, T.R, p)
         val h = hit
         if (h != null) {
+            p.strokeWidth = 3f
+            c.drawCircle(ex, ey, T.R, p)
             var nx = h.x - ex; var ny = h.y - ey
             val nl = hypot(nx, ny)
             if (nl > 0f) { nx /= nl; ny /= nl }
-            p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND
+            // فقط یک خط کوتاه برای جهت توپ هدف؛ مسیر توپ سفید و بازتاب از دیواره نمایش داده نمی‌شود
+            p.strokeCap = Paint.Cap.ROUND
             p.color = 0xFFFFD54F.toInt(); p.strokeWidth = 5f
-            val L = if (guideMode == 2) 380f else 200f
-            c.drawLine(h.x, h.y, h.x + nx * L, h.y + ny * L, p)
-            // مسیر توپ سفید بعد از برخورد (مماس)
-            var tx2 = -ny; var ty2 = nx
-            if (tx2 * dx + ty2 * dy < 0f) { tx2 = -tx2; ty2 = -ty2 }
-            p.color = 0xFF40C4FF.toInt(); p.strokeWidth = 4f
-            c.drawLine(ex, ey, ex + tx2 * (if (guideMode == 2) 210f else 120f), ey + ty2 * (if (guideMode == 2) 210f else 120f), p)
-        } else if (guideMode == 2 && t == tRail) {
-            // بازتاب از دیواره
-            var rx = dx; var ry = dy
-            if (tx <= ty) rx = -rx else ry = -ry
-            p.color = ca(col, 0.45f); p.strokeWidth = 3f
-            p.pathEffect = DashPathEffect(floatArrayOf(12f, 12f), 0f)
-            c.drawLine(ex, ey, ex + rx * 320f, ey + ry * 320f, p)
-            p.pathEffect = null
+            c.drawLine(h.x, h.y, h.x + nx * 130f, h.y + ny * 130f, p)
         }
     }
 

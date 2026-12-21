@@ -37,7 +37,7 @@ class GameActivity : Activity() {
         )
         v.tableStyle = Profile.equippedTable(prefs)
         v.cueStyle = Profile.equippedCue(prefs)
-        v.guideMode = prefs.getInt("guide", 2)
+        v.guideMode = if (prefs.getInt("guide", 1) >= 1) 1 else 0
         v.onExit = { finish() }
         v.onFeedback = { t -> if (vibrate) vib(if (t == 1) 30L else 120L) }
         v.onOver = { winner -> Profile.addResult(prefs, winner == local, winner == -1) }

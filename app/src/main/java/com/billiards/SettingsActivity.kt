@@ -60,34 +60,21 @@ class SettingsActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, d(52)))
 
         val c2 = card("راهنمای مسیر ضربه")
-        // 2 = کامل ، 1 = کوتاه ، 0 = خاموش
-        val values = intArrayOf(2, 1, 0)
-        val cur = prefs.getInt("guide", 2)
-        c2.addView(Glass.segmented(this, listOf("کامل", "کوتاه", "خاموش"), Math.max(0, values.indexOf(cur))) { i ->
-            prefs.edit().putInt("guide", values[i]).apply()
+        // 0 = بدون نشانه‌گیری ، 1 = راهنمای ضربه
+        val cur = prefs.getInt("guide", 1)
+        c2.addView(Glass.segmented(this, listOf("بدون نشانه‌گیری", "راهنمای ضربه"), if (cur >= 1) 1 else 0) { i ->
+            prefs.edit().putInt("guide", i).apply()
         })
-        label(c2, "کامل: مسیر + بازتاب از دیواره   •   خاموش: مخصوص حرفه‌ای‌ها", 12f, 0xFF8FA3C8.toInt())
+        label(c2, "بدون نشانه‌گیری: هیچ خطی دیده نمی‌شود   •   راهنما: خط هدف کوتاه و جهت توپ هدف (بدون بازتاب و مسیر توپ سفید)", 12f, 0xFF8FA3C8.toInt())
 
         val c3 = card("درباره")
         label(c3, "ضربه نهایی — نسخه ${Ui.version(this)}", 15f, 0xFFD0DAF0.toInt())
         label(c3, "بیلیارد ۸ توپ با فیزیک واقعی، میز و چوب‌های طراحی‌شده با کد، بازی بلوتوثی و ربات.", 13f, 0xFF90A4AE.toInt())
 
-        val reset = Glass.button(this, "بازنشانی آمار و سکه", Glass.BTN_RED)
-        reset.setOnClickListener {
-            val msg = TextView(this)
-            msg.text = "سطح، آمار، سکه و خریدها پاک می‌شود."
-            msg.textSize = 15f; msg.setTextColor(0xFFD0DAF0.toInt()); msg.gravity = Gravity.CENTER
-            msg.setPadding(d(8), d(10), d(8), d(10))
-            Glass.sheet(this, "مطمئنی؟", msg, "بله، پاک کن", {
-                val keep = prefs.getString("name", "بازیکن")
-                prefs.edit().clear().putString("name", keep).apply()
-                Toast.makeText(this, "انجام شد", Toast.LENGTH_SHORT).show()
-            }, "لغو")
-        }
-        col.addView(reset, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(20) })
+        col.addView(View(this), LinearLayout.LayoutParams(-1, d(8)))
         val back = Glass.button(this, "بازگشت", Glass.BTN_GLASS)
         back.setOnClickListener { finish() }
-        col.addView(back, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(12) })
+        col.addView(back, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(20) })
         setContentView(scroll)
     }
 }
