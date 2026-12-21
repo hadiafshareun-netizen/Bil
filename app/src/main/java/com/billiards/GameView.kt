@@ -203,7 +203,7 @@ class GameView(
         Thread {
             try {
                 val tb = TableArt.render(context, st, sc)
-                val cb = CueArt.render(cs)
+                val cb = CueArt.render(context, cs)
                 val bg = makeBackground(w, h)
                 post { tableBmp = tb; cueBmp = cb; bgBmp = bg; invalidate() }
             } catch (e: Throwable) { }

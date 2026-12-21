@@ -50,7 +50,7 @@ class StoreActivity : Activity() {
         val b: Bitmap = if (kind == "tab") {
             TableArt.render(this, TableArt.styleOf(id), if (big) 0.36f else 0.17f)
         } else {
-            val cue = CueArt.render(CueArt.styleOf(id))
+            val cue = CueArt.render(this, CueArt.styleOf(id))
             val w = if (big) 1000 else 560
             val hh = if (big) 360 else 200
             val out = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888)
