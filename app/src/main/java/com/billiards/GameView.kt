@@ -728,16 +728,16 @@ class GameView(
         c.rotate(Math.toDegrees(atan2(-dy, -dx).toDouble()).toFloat())
         // سایه چوب
         p.reset(); p.isAntiAlias = true; p.color = 0x33000000
-        rf.set(0f, -14f + 10f, T.R * 0f + 1500f, 14f + 10f)
+        rf.set(0f, -14f + 10f, CueArt.L.toFloat(), 14f + 10f)
         c.drawRect(rf, p)
         if (cb != null && !remote) {
-            rf.set(0f, -32f, 1500f, 32f)
+            rf.set(0f, -32f, CueArt.L.toFloat(), 32f)
             bp.alpha = 255
             c.drawBitmap(cb, null, rf, bp)
         } else {
             p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND
             p.strokeWidth = 18f; p.color = if (remote) 0xFFB0BEC5.toInt() else 0xFFC8935A.toInt()
-            c.drawLine(0f, 0f, 1400f, 0f, p)
+            c.drawLine(0f, 0f, CueArt.L - 100f, 0f, p)
             p.color = if (remote) 0xFFFF9800.toInt() else 0xFF4FC3F7.toInt()
             c.drawLine(0f, 0f, 26f, 0f, p)
         }

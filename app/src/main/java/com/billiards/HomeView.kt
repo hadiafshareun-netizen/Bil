@@ -141,7 +141,6 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         lastT = t
         drawBackground(c, t, dt)
         img(c, table, rTable, 3, t)
-        glowAround(c, rTable, t, 0xFF40C4FF.toInt(), 0.0f, 0.5f)
         img(c, logo, rLogo, 2, t)
         drawLogoFx(c, t)
         img(c, titleBmp, rTitle, 1, t)

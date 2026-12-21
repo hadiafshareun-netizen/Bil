@@ -5,11 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 
 /**
- * چوب‌های بیلیارد: ۱۲ تصویر آماده (res/drawable-nodpi/ui_cue0..11.webp)؛ هر کدام ۱۵۰۰×۶۴ پیکسل،
+ * چوب‌های بیلیارد: ۱۲ تصویر آماده (res/drawable-nodpi/ui_cue0..11.webp)؛ هر کدام ۱۱۰۰×۶۴ پیکسل،
  * نوک سمت چپ و پایه سمت راست، پس‌زمینه شفاف.
  */
 object CueArt {
-    const val L = 1500
+    const val L = 1100
     const val HH = 64
 
     class Style(val id: String, val name: String, val price: Int, val tag: String, val img: String)
