@@ -269,6 +269,21 @@ class StoreActivity : Activity() {
         box.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val ts = if (kind == "tab") TableArt.styleOf(item.id) else Profile.equippedTable(prefs)
         val cs = if (kind == "tab") Profile.equippedCue(prefs) else CueArt.styleOf(item.id)
+        if (kind == "cue") {
+            // نمای بزرگ و شفاف چوب
+            val bigFrame = FrameLayout(this)
+            val bg2 = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x55223366, 0x88000000.toInt()))
+            bg2.cornerRadius = d(22).toFloat()
+            bg2.setStroke(d(1), 0x55FFFFFF)
+            bigFrame.background = bg2
+            val big = ImageView(this)
+            big.scaleType = ImageView.ScaleType.FIT_CENTER
+            big.setPadding(d(4), d(4), d(4), d(4))
+            bigFrame.addView(big, FrameLayout.LayoutParams(-1, -1))
+            Thumbs.load(big, "cue", item.id, true)
+            bigFrame.addView(badge(rar.first, rar.second), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(d(12), d(12), 0, 0) })
+            box.addView(bigFrame, LinearLayout.LayoutParams(-1, d(190)).apply { bottomMargin = d(8) })
+        }
         val frame = FrameLayout(this)
         val fg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x44000000, 0x77000000))
         fg.cornerRadius = d(22).toFloat()
@@ -276,7 +291,7 @@ class StoreActivity : Activity() {
         frame.background = fg
         frame.setPadding(d(6), d(6), d(6), d(6))
         frame.addView(PreviewView(this, ts, cs), FrameLayout.LayoutParams(-1, -2))
-        frame.addView(badge(rar.first, rar.second), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(d(12), d(12), 0, 0) })
+        if (kind != "cue") frame.addView(badge(rar.first, rar.second), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(d(12), d(12), 0, 0) })
         box.addView(frame, LinearLayout.LayoutParams(-1, -2))
 
         val note = TextView(this)

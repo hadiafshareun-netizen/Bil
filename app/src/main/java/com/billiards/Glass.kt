@@ -263,15 +263,15 @@ object Thumbs {
             TableArt.render(ctx, TableArt.styleOf(id), if (big) 0.36f else 0.17f)
         } else {
             val cue = CueArt.render(ctx, CueArt.styleOf(id))
-            val w = if (big) 1000 else 560
-            val hh = if (big) 360 else 200
+            val w = if (big) 1200 else 560
+            val hh = if (big) 420 else 200
             val out = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888)
             val cv = Canvas(out)
             val pp = Paint(Paint.ANTI_ALIAS_FLAG)
             pp.isFilterBitmap = true
             cv.translate(w / 2f, hh / 2f)
-            cv.rotate(-16f)
-            val len = w * 0.96f
+            cv.rotate(if (big) -14f else -16f)
+            val len = w * (if (big) 0.97f else 0.96f)
             val th = len * 0.075f
             cv.drawBitmap(cue, null, RectF(-len / 2, -th / 2, len / 2, th / 2), pp)
             out
