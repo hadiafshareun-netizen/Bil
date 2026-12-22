@@ -33,7 +33,7 @@ class ConnectActivity : Activity() {
     private lateinit var listBox: LinearLayout
     private lateinit var qrImg: ImageView
     private lateinit var codeTxt: TextView
-    private lateinit var hostBtn: Button
+    private lateinit var hostBtn: TextView
     private var pending: (() -> Unit)? = null
     private val seen = HashSet<String>()
     private var receiver: BroadcastReceiver? = null
@@ -61,11 +61,12 @@ class ConnectActivity : Activity() {
 
         val scroll = ScrollView(this)
         scroll.isFillViewport = true
-        scroll.background = Ui.background()
+        scroll.background = Glass.backdrop()
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.gravity = Gravity.CENTER_HORIZONTAL
-        col.setPadding(d(20), d(36), d(20), d(24))
+        col.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        col.setPadding(d(18), d(44), d(18), d(26))
         scroll.addView(col)
 
         col.addView(Ui.headerBlock(this, "بازی بلوتوثی", null))
@@ -74,8 +75,10 @@ class ConnectActivity : Activity() {
         status.text = "یک نفر میزبان شود و نفر دوم بارکد را اسکن کند، یا از لیست دستگاه‌ها وصل شود"
         status.setTextColor(0xFFFFE082.toInt())
         status.gravity = Gravity.CENTER
-        status.setPadding(d(8), d(10), d(8), d(10))
-        col.addView(status)
+        status.textSize = 14f
+        status.setPadding(d(16), d(10), d(16), d(10))
+        status.background = Glass.panel(this, 22, 0x66FFD54F)
+        col.addView(status, full(d(12)))
         ObjectAnimator.ofFloat(status, "alpha", 1f, 0.55f).apply {
             duration = 900; repeatMode = android.animation.ValueAnimator.REVERSE
             repeatCount = android.animation.ValueAnimator.INFINITE
@@ -84,16 +87,24 @@ class ConnectActivity : Activity() {
 
         // کارت میزبان
         val hostCard = card()
-        hostCard.addView(label("میزبان (ساخت اتاق)"))
-        hostBtn = Ui.button(this, "ساخت اتاق و نمایش بارکد", 0xFF00E676.toInt(), 0xFF00A152.toInt())
+        hostCard.addView(label("🏠  میزبان (ساخت اتاق)"))
+        hostCard.addView(hint("یک نفر اتاق می‌سازد و بارکد را به حریف نشان می‌دهد"))
+        hostBtn = Glass.button(this, "ساخت اتاق و نمایش بارکد", Glass.BTN_GREEN, 16f)
         hostCard.addView(hostBtn, full(d(8)))
         qrImg = ImageView(this)
-        qrImg.setBackgroundColor(Color.WHITE)
-        qrImg.setPadding(d(8), d(8), d(8), d(8))
+        val qg = GradientDrawable()
+        qg.setColor(Color.WHITE)
+        qg.cornerRadius = d(22).toFloat()
+        qg.setStroke(d(3), 0xAA40C4FF.toInt())
+        qrImg.background = qg
+        qrImg.setPadding(d(14), d(14), d(14), d(14))
         qrImg.visibility = View.GONE
         hostCard.addView(qrImg, LinearLayout.LayoutParams(d(240), d(240)).apply { topMargin = d(10); gravity = Gravity.CENTER_HORIZONTAL })
         codeTxt = TextView(this)
-        codeTxt.setTextColor(Color.WHITE)
+        codeTxt.setTextColor(0xFFFFD54F.toInt())
+        codeTxt.textSize = 20f
+        codeTxt.typeface = Typeface.DEFAULT_BOLD
+        codeTxt.setPadding(0, d(8), 0, 0)
         codeTxt.gravity = Gravity.CENTER
         codeTxt.visibility = View.GONE
         hostCard.addView(codeTxt)
@@ -101,15 +112,19 @@ class ConnectActivity : Activity() {
 
         // کارت مهمان
         val joinCard = card()
-        joinCard.addView(label("مهمان (پیوستن)"))
-        val scanBtn = Ui.button(this, "📷  اسکن بارکد میزبان", 0xFFB388FF.toInt(), 0xFF651FFF.toInt())
-        val listBtn = Ui.button(this, "🔍  جستجوی دستگاه‌ها (اتصال عادی)", 0xFF00B0FF.toInt(), 0xFF2962FF.toInt())
+        joinCard.addView(label("🎮  مهمان (پیوستن)"))
+        joinCard.addView(hint("بارکد میزبان را اسکن کن یا از لیست دستگاه‌ها وصل شو"))
+        val scanBtn = Glass.button(this, "📷  اسکن بارکد میزبان", Glass.BTN_BLUE, 16f)
+        val listBtn = Glass.button(this, "🔍  جستجوی دستگاه‌ها (اتصال عادی)", Glass.BTN_GLASS, 15f)
         joinCard.addView(scanBtn, full(d(8)))
         joinCard.addView(listBtn, full(d(8)))
         listBox = LinearLayout(this)
         listBox.orientation = LinearLayout.VERTICAL
         joinCard.addView(listBox)
         col.addView(joinCard, full(d(14)))
+        val back = Glass.button(this, "بازگشت", Glass.BTN_GLASS, 15f)
+        back.setOnClickListener { finish() }
+        col.addView(back, full(d(18)))
         setContentView(scroll)
 
         hostBtn.setOnClickListener { ready { doHost() } }
@@ -120,22 +135,29 @@ class ConnectActivity : Activity() {
     private fun card(): LinearLayout {
         val l = LinearLayout(this)
         l.orientation = LinearLayout.VERTICAL
-        l.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 16))
-        val g = GradientDrawable()
-        g.setColor(0x66101E3A)
-        g.cornerRadius = Ui.dp(this, 24).toFloat()
-        g.setStroke(Ui.dp(this, 2), 0x8840C4FF.toInt())
-        l.background = g
+        l.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        l.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 16))
+        l.background = Glass.panel(this, 28)
         return l
     }
 
     private fun label(t: String): TextView {
         val v = TextView(this)
         v.text = t
-        v.textSize = 18f
-        v.setTextColor(0xFF80D8FF.toInt())
+        v.textSize = 19f
+        v.setTextColor(Color.WHITE)
         v.typeface = Typeface.DEFAULT_BOLD
         v.gravity = Gravity.CENTER
+        return v
+    }
+
+    private fun hint(t: String): TextView {
+        val v = TextView(this)
+        v.text = t
+        v.textSize = 12f
+        v.setTextColor(0xFF9FB6E0.toInt())
+        v.gravity = Gravity.CENTER
+        v.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4))
         return v
     }
 
@@ -282,7 +304,7 @@ class ConnectActivity : Activity() {
 
     private fun addDevice(dv: BluetoothDevice) {
         if (!seen.add(dv.address)) return
-        val b = Ui.button(this, "${dv.name ?: "دستگاه"}  •  ${dv.address}", 0xFF37474F.toInt(), 0xFF263238.toInt())
+        val b = Glass.button(this, "📱  ${dv.name ?: "دستگاه"}  •  ${dv.address}", Glass.BTN_GLASS, 14f)
         b.setOnClickListener { connect(dv) }
         listBox.addView(b, full(Ui.dp(this, 8)))
     }

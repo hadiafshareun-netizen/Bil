@@ -59,6 +59,41 @@ class SettingsActivity : Activity() {
             prefs.edit().putBoolean("vibe", on).apply()
         }, LinearLayout.LayoutParams(-1, d(52)))
 
+        val c1b = card("صدای توپ‌ها")
+        val packRow = LinearLayout(this)
+        packRow.orientation = LinearLayout.VERTICAL
+        packRow.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val packViews = ArrayList<TextView>()
+        var curPack = prefs.getInt("ballSnd", 0).coerceIn(0, Sfx.packs.size - 1)
+        fun paintPacks() {
+            for ((i, tv) in packViews.withIndex()) {
+                val g = Glass.panel(this, 18, if (i == curPack) 0xFF00E5FF.toInt() else 0x44FFFFFF)
+                if (i == curPack) g.setStroke(d(2), 0xFF00E5FF.toInt())
+                tv.background = g
+                tv.setTextColor(if (i == curPack) 0xFFFFFFFF.toInt() else 0xFFC5D2EE.toInt())
+            }
+        }
+        for ((i, pk) in Sfx.packs.withIndex()) {
+            val tv = TextView(this)
+            tv.text = (if (i == curPack) "🔊  " else "🎱  ") + pk.name + "   (برای شنیدن بزن)"
+            tv.textSize = 15f
+            tv.typeface = Typeface.DEFAULT_BOLD
+            tv.gravity = Gravity.CENTER_VERTICAL
+            tv.setPadding(d(14), d(11), d(14), d(11))
+            tv.setOnClickListener {
+                curPack = i
+                prefs.edit().putInt("ballSnd", i).apply()
+                for ((j, v2) in packViews.withIndex()) v2.text = (if (j == i) "🔊  " else "🎱  ") + Sfx.packs[j].name + "   (برای شنیدن بزن)"
+                paintPacks()
+                Sfx.reloadAndPreview(this)
+            }
+            Glass.press(tv)
+            packViews.add(tv)
+            packRow.addView(tv, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(6) })
+        }
+        paintPacks()
+        c1b.addView(packRow)
+
         val c2 = card("راهنمای مسیر ضربه")
         // 0 = بدون نشانه‌گیری ، 1 = راهنمای ضربه
         val cur = prefs.getInt("guide", 1)

@@ -113,6 +113,8 @@ class GameView(
     // منابع گرافیکی
     @Volatile private var tableBmp: Bitmap? = null
     @Volatile private var cueBmp: Bitmap? = null
+    @Volatile private var oppCueBmp: Bitmap? = null   // چوبی که حریف (بلوتوث) انتخاب کرده
+    private var tickAcc = 0f
     @Volatile private var bgBmp: Bitmap? = null
     private val renderer = BallRenderer(72)
     private val sprites = Array(16) { renderer.newBitmap() }
@@ -251,6 +253,22 @@ class GameView(
         game.pro && game.turn == local && game.group[local] != 0 &&
                 game.remaining(game.group[local]) == 0 && game.balls[8].inPlay
 
+    /** تیک‌تاک ده ثانیه‌ی آخر (زمان مسابقه یا زمان ضربه): هر چه زمان کمتر شود تندتر و زیرتر می‌شود */
+    private fun updateTick(dt: Float) {
+        var left = -1f
+        if (game.matchMax > 0 && game.matchLeft > 0f) left = game.matchLeft
+        if (game.shotMax > 0f && game.shotLeft > 0f && game.turn == local && !game.shotActive) {
+            left = if (left < 0f) game.shotLeft else min(left, game.shotLeft)
+        }
+        if (left <= 0f || left > 10f || game.over || waiting) { tickAcc = 0f; return }
+        tickAcc -= dt
+        if (tickAcc <= 0f) {
+            val k = (left / 10f).coerceIn(0f, 1f)
+            Sfx.play(Sfx.TICK, 0.45f + 0.5f * (1f - k), 0.9f + 0.55f * (1f - k))
+            tickAcc = 0.22f + 0.78f * k
+        }
+    }
+
     /** توپ سفید قابل جابجایی است: شروع بازی (پشت خط) یا بعد از خطا، تا وقتی به توپ ضربه نزده‌ای */
     private fun canMoveCue(): Boolean = game.turn == local && !waiting && !game.shotActive && !game.over &&
             robotShot == null && pend == null && (game.breakShot || freeMove)
@@ -275,6 +293,7 @@ class GameView(
         game.tick(dt, waiting)
         if (game.turn != local || game.shotActive || game.over) freeMove = false
         else if (game.inHand) freeMove = true
+        updateTick(dt)
 
         // ضربه در حال انجام: چوب به جلو می‌رود و بعد توپ حرکت می‌کند
         val pd = pend
@@ -437,6 +456,12 @@ class GameView(
             "NAME" -> {
                 names[1 - local] = parts.getOrElse(1) { "حریف" }
                 if (parts.size > 2) avatars[1 - local] = (parts[2].toIntOrNull() ?: 0).coerceIn(0, AvatarArt.COUNT - 1)
+                if (parts.size > 3) {
+                    val cs = CueArt.styleOf(parts[3])
+                    Thread {
+                        try { val b = CueArt.render(context, cs); post { oppCueBmp = b; invalidate() } } catch (e: Throwable) { }
+                    }.start()
+                }
                 if (local == 0) {
                     BtLink.send("CFG|${if (game.pro) 1 else 0}|${game.shotMax.toInt()}|${game.matchMax}")
                     BtLink.send("STATE|" + game.serialize())
@@ -755,10 +780,11 @@ class GameView(
         p.reset(); p.isAntiAlias = true; p.color = 0x33000000
         rf.set(0f, -14f + 10f, CueArt.L.toFloat(), 14f + 10f)
         c.drawRect(rf, p)
-        if (cb != null && !remote) {
+        val shown = if (remote) oppCueBmp else cb
+        if (shown != null) {
             rf.set(0f, -32f, CueArt.L.toFloat(), 32f)
             bp.alpha = 255
-            c.drawBitmap(cb, null, rf, bp)
+            c.drawBitmap(shown, null, rf, bp)
         } else {
             p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND
             p.strokeWidth = 18f; p.color = if (remote) 0xFFB0BEC5.toInt() else 0xFFC8935A.toInt()

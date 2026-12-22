@@ -18,9 +18,21 @@ object Sfx {
     const val FOUL = 5
     const val WIN = 6
     const val JAW = 7
+    const val TICK = 8       // تیک‌تاک ده ثانیه‌ی آخر
+
+    /** بسته‌های صدای توپ: نام، توپ به توپ (f1,f2,افت,نویز)، دیواره (f,افت,نویز)، چوب (f) */
+    class Pack(val name: String, val f1: Float, val f2: Float, val dec: Float, val nz: Float,
+               val rf: Float, val rdec: Float, val rnz: Float, val cf: Float)
+    val packs = arrayOf(
+        Pack("کلاسیک", 2600f, 4100f, 55f, 0.15f, 150f, 28f, 0.25f, 520f),
+        Pack("چوبی", 950f, 1700f, 80f, 0.10f, 105f, 32f, 0.20f, 380f),
+        Pack("شیشه‌ای", 3900f, 5600f, 38f, 0.05f, 230f, 24f, 0.10f, 1000f),
+        Pack("نرم", 620f, 980f, 95f, 0.04f, 85f, 36f, 0.08f, 300f),
+        Pack("تیز", 3200f, 6200f, 120f, 0.35f, 190f, 34f, 0.45f, 700f)
+    )
 
     private var pool: SoundPool? = null
-    private val ids = IntArray(8)
+    private val ids = IntArray(9)
     var enabled = true
     private const val SR = 22050
     private var ready = false
@@ -53,11 +65,12 @@ object Sfx {
         enabled = prefs.getBoolean("sound", true)
         try {
             val dir = ctx.cacheDir
-            val files = Array(8) { File(dir, "sfx$it.wav") }
-            wav(files[CLICK], gen(110) { t -> val e = exp(-t * 55f); (sin(2 * PI.toFloat() * 2600f * t) * 0.6f + sin(2 * PI.toFloat() * 4100f * t) * 0.35f + noise() * 0.15f * exp(-t * 400f)) * e })
-            wav(files[RAIL], gen(160) { t -> val e = exp(-t * 28f); (sin(2 * PI.toFloat() * 150f * t) * 0.8f + noise() * 0.25f * exp(-t * 120f)) * e })
+            val files = Array(9) { File(dir, "sfx$it.wav") }
+            val pk = packs[prefs.getInt("ballSnd", 0).coerceIn(0, packs.size - 1)]
+            wav(files[CLICK], gen(120) { t -> val e = exp(-t * pk.dec); (sin(2 * PI.toFloat() * pk.f1 * t) * 0.6f + sin(2 * PI.toFloat() * pk.f2 * t) * 0.35f + noise() * pk.nz * exp(-t * 400f)) * e })
+            wav(files[RAIL], gen(170) { t -> val e = exp(-t * pk.rdec); (sin(2 * PI.toFloat() * pk.rf * t) * 0.8f + noise() * pk.rnz * exp(-t * 120f)) * e })
             wav(files[POCKET], gen(420) { t -> (sin(2 * PI.toFloat() * (120f - t * 120f) * t) * 0.7f * exp(-t * 7f) + noise() * 0.22f * exp(-t * 14f) + (if (t > 0.17f && t < 0.28f) sin(2 * PI.toFloat() * 900f * t) * 0.35f * exp(-(t - 0.17f) * 40f) else 0f)) })
-            wav(files[CUE], gen(90) { t -> val e = exp(-t * 60f); (sin(2 * PI.toFloat() * 520f * t) * 0.5f + noise() * 0.6f * exp(-t * 300f)) * e })
+            wav(files[CUE], gen(90) { t -> val e = exp(-t * 60f); (sin(2 * PI.toFloat() * pk.cf * t) * 0.5f + noise() * 0.6f * exp(-t * 300f)) * e })
             wav(files[UI], gen(60) { t -> sin(2 * PI.toFloat() * 1100f * t) * exp(-t * 70f) * 0.6f })
             wav(files[FOUL], gen(380) { t -> sin(2 * PI.toFloat() * (300f - t * 280f) * t) * 0.6f * (1f - t / 0.38f) })
             wav(files[WIN], gen(700) { t ->
@@ -65,12 +78,22 @@ object Sfx {
                 sin(2 * PI.toFloat() * f * t) * 0.5f * exp(-(t % 0.15f) * 6f)
             })
             wav(files[JAW], gen(80) { t -> val e = exp(-t * 70f); (sin(2 * PI.toFloat() * 1800f * t) * 0.5f + noise() * 0.2f) * e })
+            wav(files[TICK], gen(80) { t -> (sin(2 * PI.toFloat() * 1500f * t) * 0.7f * exp(-t * 85f) + sin(2 * PI.toFloat() * 3000f * t) * 0.25f * exp(-t * 130f)) })
             val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
             val sp = SoundPool.Builder().setMaxStreams(10).setAudioAttributes(attrs).build()
-            for (i in 0 until 8) ids[i] = sp.load(files[i].absolutePath, 1)
+            for (i in 0 until 9) ids[i] = sp.load(files[i].absolutePath, 1)
             pool = sp
             ready = true
         } catch (e: Throwable) { ready = false }
+    }
+
+    /** بعد از تغییر بسته‌ی صدا در تنظیمات: دوباره می‌سازد و یک نمونه پخش می‌کند */
+    fun reloadAndPreview(ctx: Context) {
+        try { pool?.release() } catch (e: Throwable) { }
+        pool = null
+        ready = false
+        init(ctx)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ play(CLICK, 1f, 1f) }, 400)
     }
 
     fun play(type: Int, vol: Float = 1f, rate: Float = 1f) {
