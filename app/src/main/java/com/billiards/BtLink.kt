@@ -30,6 +30,12 @@ object BtLink {
     private var listener: ((String) -> Unit)? = null
     private val pending = ArrayList<String>()
     var onClosed: (() -> Unit)? = null
+    /** وقتی بازی آنلاین است، پیام‌ها از این مسیر فرستاده می‌شوند */
+    var remote: ((String) -> Unit)? = null
+
+    fun receive(line: String) {
+        try { dispatch(line) } catch (e: Exception) { }
+    }
 
     fun setListener(l: ((String) -> Unit)?) {
         listener = l
@@ -107,6 +113,7 @@ object BtLink {
     }
 
     fun send(line: String) {
+        remote?.let { it(line); return }
         io.execute {
             try {
                 out?.write((line + "\n").toByteArray())
@@ -121,6 +128,7 @@ object BtLink {
     }
 
     fun close() {
+        Online.leave()
         val s = socket
         socket = null
         out = null

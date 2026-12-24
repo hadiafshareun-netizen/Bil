@@ -11,17 +11,20 @@ android {
         applicationId = "com.billiards.game"
         minSdk = 26
         targetSdk = 34
-        versionCode = 23
-        versionName = "1.13.0"
+        versionCode = 24
+        versionName = "1.14.0"
     }
 
     // کلید ثابت: باعث می‌شود نسخه‌های جدید روی نسخه قبلی نصب شوند (بدون حذف برنامه)
     signingConfigs {
         getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // در GitHub Actions کلید خصوصی از Secrets خوانده می‌شود
+            val pass = System.getenv("KS_PASSWORD")
+            val private = !pass.isNullOrEmpty() && file("private.keystore").exists()
+            storeFile = file(if (private) "private.keystore" else "debug.keystore")
+            storePassword = if (private) pass else "android"
+            keyAlias = if (private) "billiards" else "androiddebugkey"
+            keyPassword = if (private) pass else "android"
         }
     }
 
@@ -42,6 +45,10 @@ android {
 }
 
 dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")

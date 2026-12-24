@@ -70,6 +70,9 @@ class ConnectActivity : Activity() {
         scroll.addView(col)
 
         col.addView(Ui.headerBlock(this, "بازی بلوتوثی", null))
+        val online = Glass.button(this, "🌐  بازی آنلاین (اینترنتی)", Glass.BTN_GREEN, 16f)
+        online.setOnClickListener { startActivity(android.content.Intent(this, OnlineActivity::class.java)); finish() }
+        col.addView(online, full(d(10)))
 
         status = TextView(this)
         status.text = "یک نفر میزبان شود و نفر دوم بارکد را اسکن کند، یا از لیست دستگاه‌ها وصل شود"

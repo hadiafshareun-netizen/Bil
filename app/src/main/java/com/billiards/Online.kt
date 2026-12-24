@@ -1,0 +1,74 @@
+package com.billiards
+
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+object Online {
+    const val HOST = "mute-water-1601bil-server.www-adsl-1395.workers.dev"
+    private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
+    private val main = Handler(Looper.getMainLooper())
+    private var ws: WebSocket? = null
+
+    /** پاسخ سرور؛ در خطا null و کد وضعیت (۰ یعنی شبکه) */
+    fun call(path: String, token: String?, body: JSONObject?, cb: (JSONObject?, Int) -> Unit) {
+        val b = Request.Builder().url("https://$HOST$path")
+        if (token != null) b.header("Authorization", "Bearer $token")
+        if (body != null) b.post(body.toString().toRequestBody("application/json".toMediaType()))
+        http.newCall(b.build()).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) { main.post { cb(null, 0) } }
+            override fun onResponse(call: Call, response: Response) {
+                var json: JSONObject? = null
+                val code = response.code
+                try { response.use { if (it.isSuccessful) json = JSONObject(it.body!!.string()) } } catch (e: Exception) { }
+                main.post { cb(json, code) }
+            }
+        })
+    }
+
+    fun sync(p: SharedPreferences, token: String, cb: (Int) -> Unit) {
+        val o = JSONObject().put("wallet", Profile.wallet(p)).put("xp", p.getInt("xp", 0)).put("nick", Profile.name(p))
+        call("/sync", token, o) { _, code -> cb(code) }
+    }
+
+    fun play(token: String, room: String, matched: (Int) -> Unit, failed: () -> Unit) {
+        leave()
+        val req = Request.Builder().url("https://$HOST/play?room=$room").header("Authorization", "Bearer $token").build()
+        var started = false
+        ws = http.newWebSocket(req, object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                main.post {
+                    if (ws !== webSocket) return@post
+                    if (!started && text.startsWith("MATCHED|")) {
+                        started = true
+                        BtLink.remote = { line -> webSocket.send(line) }
+                        matched(if (text.endsWith("0")) 0 else 1)
+                    } else BtLink.receive(text)
+                }
+            }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { end(webSocket) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { end(webSocket) }
+            private fun end(s: WebSocket) {
+                main.post {
+                    if (ws !== s) return@post
+                    ws = null
+                    s.close(1000, null)
+                    if (started) BtLink.onClosed?.invoke() else failed()
+                }
+            }
+        })
+    }
+
+    fun leave() {
+        val s = ws
+        ws = null
+        BtLink.remote = null
+        s?.close(1000, null)
+    }
+}
