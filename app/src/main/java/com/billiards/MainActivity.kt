@@ -66,6 +66,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        getSharedPreferences("b", MODE_PRIVATE).let { p -> p.getString("token", null)?.let { Online.sync(p, it) { } } }
         if (::home.isInitialized) home.invalidate()
     }
 

@@ -25,10 +25,11 @@ export class Hub {
       const u = await this.db.get('u:' + g.sub) || { sub: g.sub, created: Date.now(), ban: false, stats: {} };
       u.email = g.email; u.name = g.name || '';
       if (u.ban) return json({ error: 'banned' }, 403);
+      if (!u.pid) { u.pid = ((await this.db.get('nextPid')) || 1000) + 1; await this.db.put('nextPid', u.pid); }
       const t = crypto.randomUUID() + crypto.randomUUID();
       await this.db.put('u:' + g.sub, u);
       await this.db.put('s:' + t, { sub: g.sub, exp: Date.now() + 30 * 864e5 });
-      return json({ token: t, name: u.name });
+      return json({ token: t, name: u.name, pid: u.pid, stats: u.stats });
     }
     if (p.startsWith('/admin/')) {
       const key = this.env.ADMIN_KEY;
@@ -46,7 +47,7 @@ export class Hub {
     if (!u) return json({ error: 'auth' }, 401);
     if (p === '/sync' && req.method === 'POST') {
       const b = await req.json(), n = v => Math.max(0, Math.min(1e9, Math.floor(Number(v) || 0)));
-      u.stats = { wallet: n(b.wallet), xp: n(b.xp), nick: String(b.nick || '').slice(0, 30) };
+      u.stats = { wallet: n(b.wallet), xp: Math.max(n(b.xp), n(u.stats.xp)), nick: String(b.nick || '').slice(0, 30) };
       await this.db.put('u:' + u.sub, u);
       return json({ ok: true });
     }

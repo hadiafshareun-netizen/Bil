@@ -51,6 +51,7 @@ class OnlineActivity : Activity() {
             g.setOnClickListener { signIn() }
             add(g)
         } else {
+            status.text = "شناسه بازیکن: ${prefs.getInt("pid", 0)}"
             val quick = Glass.button(this, "پیدا کردن حریف", Glass.BTN_GREEN, 16f)
             quick.setOnClickListener { play("") }
             add(quick)
@@ -106,7 +107,12 @@ class OnlineActivity : Activity() {
         Online.call("/login", null, JSONObject().put("idToken", idToken)) { j, code ->
             if (j == null) status.text = "ورود ناموفق (خطای $code)"
             else {
-                prefs.edit().putString("token", j.getString("token")).apply()
+                // اگر پیشرفتِ ذخیره‌شده روی حساب بیشتر از این گوشی است، برگردانده می‌شود
+                val st = j.optJSONObject("stats")
+                if (st != null && st.optInt("xp") > prefs.getInt("xp", 0))
+                    prefs.edit().putInt("xp", st.optInt("xp")).putInt("wallet", st.optInt("wallet")).apply()
+                prefs.edit().putString("token", j.getString("token")).putInt("pid", j.optInt("pid")).apply()
+                token?.let { Online.sync(prefs, it) { } }
                 if (!isDestroyed) show()
             }
         }
