@@ -17,6 +17,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         fun onRobot(level: Int)
         fun onBluetooth()
         fun onSoon(what: String)
+        fun onOnline()
         fun onProfile()
         fun onStore()
         fun onInventory()
@@ -337,7 +338,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             "gear" -> cb.onSettings()
             "nav1" -> cb.onStore()
             "nav2" -> cb.onSoon("دوستان")
-            "online" -> cb.onSoon("بازی آنلاین")
+            "online" -> cb.onOnline()
             "bt" -> cb.onBluetooth()
             "robot" -> cb.onRobot(prefs.getInt("level", 1))
         }

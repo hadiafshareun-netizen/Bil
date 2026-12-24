@@ -39,6 +39,9 @@ class MainActivity : Activity() {
             override fun onBluetooth() {
                 settingsDialog("تنظیمات بازی بلوتوثی", false) { Ui.go(this@MainActivity, Intent(this@MainActivity, ConnectActivity::class.java)) }
             }
+            override fun onOnline() {
+                settingsDialog("تنظیمات بازی آنلاین", false) { Ui.go(this@MainActivity, Intent(this@MainActivity, OnlineActivity::class.java)) }
+            }
             override fun onSoon(what: String) {
                 Toast.makeText(this@MainActivity, "$what: به‌زودی", Toast.LENGTH_SHORT).show()
             }
