@@ -453,6 +453,20 @@ class GameView(
     fun onMessage(line: String) {
         val parts = line.split("|")
         when (parts[0]) {
+            "LV" -> {
+                val lv = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 9999) ?: return
+                names[1 - local] = names[1 - local].substringBefore(" • ") + " • سطح $lv"
+            }
+            "PIC" -> {
+                val data = android.util.Base64.decode(parts.getOrElse(1) { "" }, android.util.Base64.DEFAULT)
+                val o = android.graphics.BitmapFactory.Options()
+                o.inJustDecodeBounds = true
+                android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size, o)
+                if (o.outWidth !in 1..256 || o.outHeight !in 1..256) return
+                o.inJustDecodeBounds = false
+                AvatarArt.oppPhoto = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size, o) ?: return
+                avatars[1 - local] = -2
+            }
             "NAME" -> {
                 names[1 - local] = parts.getOrElse(1) { "حریف" }
                 if (parts.size > 2) avatars[1 - local] = (parts[2].toIntOrNull() ?: 0).coerceIn(0, AvatarArt.COUNT - 1)

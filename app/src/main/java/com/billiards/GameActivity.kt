@@ -12,6 +12,19 @@ class GameActivity : Activity() {
     private var mode = 0
     private var vibrate = true
 
+    /** عکس کوچک‌شده تا در یک پیام جا شود */
+    private fun encodePhoto(b: android.graphics.Bitmap): String {
+        val small = android.graphics.Bitmap.createScaledBitmap(b, 96, 96, true)
+        var q = 70
+        while (true) {
+            val out = java.io.ByteArrayOutputStream()
+            small.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out)
+            val text = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+            if (text.length < 7500 || q <= 20) return text
+            q -= 10
+        }
+    }
+
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         Ui.fullscreen(this)
@@ -29,6 +42,9 @@ class GameActivity : Activity() {
         names[local] = my; avatars[local] = myAvatar
         names[1 - local] = if (mode == 0) "ربات" else "حریف"
         avatars[1 - local] = 0
+        AvatarArt.oppPhoto = null
+        val myLevel = Profile.info(prefs).level
+        if (mode == 1) names[local] = "$my • سطح $myLevel"
         val v = GameView(this, mode, level, local, names, avatars)
         v.game.configure(
             intent.getBooleanExtra("pro", true),
@@ -64,6 +80,8 @@ class GameActivity : Activity() {
             }
             BtLink.setListener { line -> v.onMessage(line) }
             BtLink.send("NAME|$my|${if (myAvatar < 0) 0 else myAvatar}|${v.cueStyle.id}")
+            BtLink.send("LV|$myLevel")
+            if (myAvatar == -1) AvatarArt.photo?.let { BtLink.send("PIC|${encodePhoto(it)}") }
         }
     }
 
