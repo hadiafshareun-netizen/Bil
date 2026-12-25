@@ -40,10 +40,25 @@ class GameActivity : Activity() {
         v.guideMode = if (prefs.getInt("guide", 1) >= 1) 1 else 0
         v.onExit = { finish() }
         v.onFeedback = { t -> if (vibrate) vib(if (t == 1) 30L else 120L) }
-        v.onOver = { winner -> Profile.addResult(prefs, winner == local, winner == -1) }
+        // ورودی فقط برای یک دست است؛ برنده جایزه را می‌گیرد، بازنده هیچ
+        val fee = intent.getIntExtra("fee", 0)
+        var settled = false
+        v.onOver = { winner ->
+            val before = Profile.wallet(prefs)
+            Profile.addResult(prefs, winner == local, winner == -1)
+            if (fee > 0) {
+                val pay = if (settled) 0 else if (winner == local) fee * 9 / 5 else if (winner == -1) fee else 0
+                settled = true
+                prefs.edit().putInt("wallet", before + pay).apply()
+            }
+        }
         setContentView(v)
         if (mode == 1) {
             BtLink.onClosed = {
+                if (fee > 0 && !settled && Online.opponentLeft) {
+                    settled = true
+                    prefs.edit().putInt("wallet", Profile.wallet(prefs) + fee * 9 / 5).apply()
+                }
                 Toast.makeText(this, "اتصال قطع شد", Toast.LENGTH_SHORT).show()
                 finish()
             }

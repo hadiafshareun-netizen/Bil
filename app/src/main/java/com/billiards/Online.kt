@@ -15,6 +15,8 @@ object Online {
     private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
     private val main = Handler(Looper.getMainLooper())
     private var ws: WebSocket? = null
+    /** حریف از بازی خارج شده است (نه قطع اینترنتِ خودمان) */
+    var opponentLeft = false
 
     /** پاسخ سرور؛ در خطا null و کد وضعیت (۰ یعنی شبکه) */
     fun call(path: String, token: String?, body: JSONObject?, cb: (JSONObject?, Int) -> Unit) {
@@ -37,9 +39,10 @@ object Online {
         call("/sync", token, o) { _, code -> cb(code) }
     }
 
-    fun play(token: String, room: String, matched: (Int) -> Unit, failed: () -> Unit) {
+    fun play(guest: String, room: String, matched: (Int) -> Unit, failed: () -> Unit) {
         leave()
-        val req = Request.Builder().url("https://$HOST/play?room=$room").header("Authorization", "Bearer $token").build()
+        opponentLeft = false
+        val req = Request.Builder().url("https://$HOST/play?room=$room&guest=$guest").build()
         var started = false
         ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -52,7 +55,7 @@ object Online {
                     } else BtLink.receive(text)
                 }
             }
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { end(webSocket) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { if (code == 4000) main.post { if (ws === webSocket) opponentLeft = true }; end(webSocket) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { end(webSocket) }
             private fun end(s: WebSocket) {
                 main.post {

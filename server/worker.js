@@ -43,7 +43,9 @@ export class Hub {
         return json(u);
       }
     }
-    const u = await this.user(token);
+    let u = await this.user(token);
+    const guest = url.searchParams.get('guest') || '';
+    if (!u && p === '/play' && /^[0-9a-f-]{36}$/.test(guest)) u = { sub: 'g:' + guest };
     if (!u) return json({ error: 'auth' }, 401);
     if (p === '/sync' && req.method === 'POST') {
       const b = await req.json(), n = v => Math.max(0, Math.min(1e9, Math.floor(Number(v) || 0)));
