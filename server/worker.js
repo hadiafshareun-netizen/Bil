@@ -1,80 +1,51 @@
+// فقط مسیر بازی باز است؛ هر چیز دیگری رد می‌شود
 export default {
-  fetch: (req, env) => env.HUB.get(env.HUB.idFromName('main')).fetch(req)
+  fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname !== '/play' || req.headers.get('Upgrade') !== 'websocket')
+      return new Response('Not found', { status: 404 });
+    return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
+  }
 };
-const json = (o, status = 200) => Response.json(o, { status });
+const TYPES = new Set(['LV','PIC','NAME','CFG','AIM','AIMOFF','PLACE','CHAT','CALL','SHOT','STATE']);
 export class Hub {
-  constructor(state, env) { this.state = state; this.env = env; this.db = state.storage; }
-  async fetch(req) {
-    try { return await this.route(req, new URL(req.url)); }
-    catch (e) { console.error(e); return json({ error: 'server' }, 500); }
-  }
-  async user(token) {
-    const s = token && await this.db.get('s:' + token);
-    if (!s || s.exp < Date.now()) return null;
-    const u = await this.db.get('u:' + s.sub);
-    return u && !u.ban ? u : null;
-  }
-  async route(req, url) {
-    const p = url.pathname, token = (req.headers.get('Authorization') || '').replace('Bearer ', '');
-    if (p === '/config') return json({ clientId: this.env.GOOGLE_CLIENT_ID || '' });
-    if (p === '/login' && req.method === 'POST') {
-      const { idToken } = await req.json();
-      const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
-      const g = r.ok ? await r.json() : null;
-      if (!g || !this.env.GOOGLE_CLIENT_ID || g.aud !== this.env.GOOGLE_CLIENT_ID) return json({ error: 'login' }, 401);
-      const u = await this.db.get('u:' + g.sub) || { sub: g.sub, created: Date.now(), ban: false, stats: {} };
-      u.email = g.email; u.name = g.name || '';
-      if (u.ban) return json({ error: 'banned' }, 403);
-      if (!u.pid) { u.pid = ((await this.db.get('nextPid')) || 1000) + 1; await this.db.put('nextPid', u.pid); }
-      const t = crypto.randomUUID() + crypto.randomUUID();
-      await this.db.put('u:' + g.sub, u);
-      await this.db.put('s:' + t, { sub: g.sub, exp: Date.now() + 30 * 864e5 });
-      return json({ token: t, name: u.name, pid: u.pid, stats: u.stats });
+  constructor(state) { this.state = state; this.hits = new Map(); this.rate = new WeakMap(); }
+  fetch(req) {
+    const url = new URL(req.url), now = Date.now();
+    const ip = req.headers.get('CF-Connecting-IP') || '?';
+    const guest = url.searchParams.get('guest') || '', room = url.searchParams.get('room') || '';
+    if (!/^[0-9a-f-]{36}$/.test(guest) || !/^(250|500|1000)(-\d{1,6})?$/.test(room))
+      return new Response('Bad request', { status: 400 });
+    // حداکثر ۳۰ اتصال در دقیقه از هر آی‌پی
+    if (this.hits.size > 5000) this.hits.clear();
+    const list = (this.hits.get(ip) || []).filter(t => now - t < 60000);
+    if (list.length >= 30) return new Response('Too many', { status: 429 });
+    this.hits.set(ip, [...list, now]);
+    // هر بازیکن فقط یک اتصال دارد
+    for (const w of this.state.getWebSockets()) if (w.deserializeAttachment().guest === guest) w.close(4001, 'replaced');
+    const [client, ws] = Object.values(new WebSocketPair());
+    const other = this.state.getWebSockets().find(w => {
+      const a = w.deserializeAttachment();
+      return w.readyState === 1 && !a.peer && a.room === room && a.guest !== guest;
+    });
+    const id = crypto.randomUUID(), a = { id, guest, room, peer: null };
+    this.state.acceptWebSocket(ws, [id]);
+    if (other) {
+      const o = other.deserializeAttachment();
+      o.peer = id; a.peer = o.id; other.serializeAttachment(o);
     }
-    if (p.startsWith('/admin/')) {
-      const key = this.env.ADMIN_KEY;
-      if (!key || key.length < 16 || token !== key) return json({ error: 'denied' }, 401);
-      if (p === '/admin/players') return json([...(await this.db.list({ prefix: 'u:' })).values()]);
-      if (p === '/admin/ban' && req.method === 'POST') {
-        const { sub, ban } = await req.json(), u = await this.db.get('u:' + sub);
-        if (!u) return json({ error: 'none' }, 404);
-        u.ban = !!ban; await this.db.put('u:' + sub, u);
-        if (u.ban) for (const w of this.state.getWebSockets()) if (w.deserializeAttachment().sub === sub) w.close(4003, 'ban');
-        return json(u);
-      }
-    }
-    let u = await this.user(token);
-    const guest = url.searchParams.get('guest') || '';
-    if (!u && p === '/play' && /^[0-9a-f-]{36}$/.test(guest)) u = { sub: 'g:' + guest };
-    if (!u) return json({ error: 'auth' }, 401);
-    if (p === '/sync' && req.method === 'POST') {
-      const b = await req.json(), n = v => Math.max(0, Math.min(1e9, Math.floor(Number(v) || 0)));
-      u.stats = { wallet: n(b.wallet), xp: Math.max(n(b.xp), n(u.stats.xp)), nick: String(b.nick || '').slice(0, 30) };
-      await this.db.put('u:' + u.sub, u);
-      return json({ ok: true });
-    }
-    if (p === '/play' && req.headers.get('Upgrade') === 'websocket') {
-      const room = (url.searchParams.get('room') || '').slice(0, 12);
-      const [client, ws] = Object.values(new WebSocketPair());
-      const other = this.state.getWebSockets().find(w => {
-        const a = w.deserializeAttachment();
-        return w.readyState === 1 && !a.peer && a.room === room && a.sub !== u.sub;
-      });
-      const id = crypto.randomUUID(), a = { id, sub: u.sub, room, peer: null };
-      this.state.acceptWebSocket(ws, [id]);
-      if (other) {
-        const o = other.deserializeAttachment();
-        o.peer = id; a.peer = o.id; other.serializeAttachment(o);
-      }
-      ws.serializeAttachment(a);
-      if (other) { other.send('MATCHED|0'); ws.send('MATCHED|1'); }
-      return new Response(null, { status: 101, webSocket: client });
-    }
-    return json({ error: 'notfound' }, 404);
+    ws.serializeAttachment(a);
+    if (other) { other.send('MATCHED|0'); ws.send('MATCHED|1'); }
+    return new Response(null, { status: 101, webSocket: client });
   }
   peer(ws) { const id = ws.deserializeAttachment().peer; return id ? this.state.getWebSockets(id)[0] : null; }
   webSocketMessage(ws, msg) {
-    if (typeof msg !== 'string' || msg.length > 8000 || msg.startsWith('MATCHED')) return;
+    const sec = Math.floor(Date.now() / 1000);
+    let r = this.rate.get(ws);
+    if (!r || r.sec !== sec) this.rate.set(ws, r = { sec, n: 0 });
+    // سیل پیام، پیام بزرگ یا نوع ناشناخته: قطع اتصال
+    if (++r.n > 60 || typeof msg !== 'string' || msg.length > 8000 || !TYPES.has(msg.split('|', 1)[0]))
+      return ws.close(1008, 'bad');
     const o = this.peer(ws);
     if (o && o.readyState === 1) o.send(msg);
   }
