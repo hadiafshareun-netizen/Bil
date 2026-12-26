@@ -32,10 +32,14 @@ export class Hub {
     rows.forEach((r, i) => r.rank = i + 1);
     return Response.json({ rows: rows.filter(r => r.rank <= 50 || r.me) });
   }
-  async news() {
+  async news(guest) {
     const now = Date.now(), left = key => { let n = 1; while (n < 32 && key(now + n * 864e5) === key(now)) n++; return n; };
     const d = (await this.state.storage.get('news')) || { news: [], week: '', month: '' };
-    return Response.json({ ...d, news: d.news.filter(n => n.t <= now), weekLeft: left(weekKey), monthLeft: left(monthKey) });
+    const c = await this.cfg(), u = (await this.state.storage.get('p:' + guest)) || {};
+    const challenges = c.challenges.filter(x => x.end > now).map(x => ({ title: x.title, goal: x.goal, reward: x.reward, have: Math.min(x.goal, u.ch?.[x.id] || 0), left: Math.ceil((x.end - now) / 36e5) }));
+    const streak = u.seen && day(now) - day(u.seen) <= 1 ? u.streak || 0 : 0;
+    const attend = c.attend.on ? { rewards: c.attend.rewards, done: streak ? (streak - 1) % 7 + 1 : 0 } : null;
+    return Response.json({ challenges, attend, news: d.news.filter(n => n.t <= now), week: d.week, month: d.month, weekLeft: left(weekKey), monthLeft: left(monthKey) });
   }
   admin(req) {
     const key = this.env.ADMIN_KEY;
@@ -212,7 +216,7 @@ export class Hub {
     if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '');
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
-    if (url.pathname === '/news') return this.news();
+    if (url.pathname === '/news') return this.news(url.searchParams.get('guest') || '');
     if (url.pathname === '/admin/post' && req.method === 'POST') return this.post(req);
     if (url.pathname === '/admin/players') return this.players(req);
     if (url.pathname === '/admin/act' && req.method === 'POST') return this.act(req);
