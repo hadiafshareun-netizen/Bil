@@ -13,6 +13,9 @@ import org.json.JSONObject
 
 /** ثبت‌نام و ورود با جیمیل و ذخیره/بازیابی اطلاعات بازیکن */
 object Account {
+    /** ورود با جیمیل فعلاً خاموش است؛ برای فعال‌کردن true شود */
+    const val ENABLED = false
+
     private val numbers = listOf("wallet", "xp", "games", "wins", "trophies", "avatar")
     private val texts = listOf("name", "tab", "cue", "paid")
 

@@ -44,6 +44,7 @@ class OnlineActivity : Activity() {
             live.setTextColor(if (n == null) 0xFFFF8A80.toInt() else 0xFF69F0AE.toInt())
         }
         val login = Glass.button(this, prefs.getString("email", null)?.let { "✅ $it" } ?: "ورود / ثبت‌نام با جیمیل", Glass.BTN_BLUE, 15f)
+        if (!Account.ENABLED) login.visibility = android.view.View.GONE
         login.setOnClickListener { if (!prefs.contains("session")) Account.signIn(this, prefs) { msg -> toast(msg); if (prefs.contains("session")) recreate() } }
         add(login)
         val code = EditText(this)
@@ -70,7 +71,7 @@ class OnlineActivity : Activity() {
     private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()
 
     private fun play(fee: Int, code: String) {
-        if (prefs.getString("gid", "").orEmpty().isNotEmpty() && !prefs.contains("session")) {
+        if (Account.ENABLED && prefs.getString("gid", "").orEmpty().isNotEmpty() && !prefs.contains("session")) {
             status.text = "برای بازی آنلاین اول با جیمیل وارد شوید"
             return
         }
