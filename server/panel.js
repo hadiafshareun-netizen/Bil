@@ -43,6 +43,7 @@ summary{display:flex;align-items:center;gap:10px;list-style:none;font-weight:bol
 <div class=c><b>🏆 چالش برد</b><select id=tpl onchange="useTpl()"></select><input id=ct placeholder="عنوان"><input id=cg type=number placeholder="تعداد برد لازم"><input id=cr type=number placeholder="جایزه (سکه)"><input id=cd type=number placeholder="مدت (روز)"><button class=ok onclick="saveCh()">ذخیره چالش</button><button onclick="saveTpl('ch')">ذخیره به‌عنوان قالب</button><button onclick="edit='';ct.value=cg.value=cr.value=cd.value=''">فرم تازه</button></div>
 <div id=chs></div><div class=c><b>📨 پیام‌های فرستاده‌شده</b><div id=sent></div></div><div class=c><b>🗂 قالب‌های من</b><div id=mine></div></div></section>
 <section id=s5 hidden>
+<div class=c><b>🧾 خریدها</b><div id=buys></div></div>
 <div class=c><b>تنظیمات بازار</b><small><br>قیمت پیش‌فرض میز و چوب (تومان)</small><input id=sp type=number><small>سکه‌ی هدیه با هر خرید میز/چوب</small><input id=sb type=number><small>کلید عمومی RSA (از پیشخان بازار)</small><textarea id=sr rows=3 dir=ltr></textarea><small>کلید تخفیف پویا (اختیاری)</small><input id=sj type=password dir=ltr></div>
 <div class=c><b>🪙 بسته‌های سکه</b><div id=packs></div><button onclick="addPack({sku:'',title:'',coins:'',price:'',on:true})">➕ بسته‌ی جدید</button></div>
 <div class=c><b>🎱 میزها و چوب‌ها</b><br><small>قیمت خالی = قیمت پیش‌فرض</small><div id=shop class=g style="grid-template-columns:1fr 1fr"></div></div>
@@ -65,7 +66,7 @@ function fail(e){toast(e===401?'رمز اشتباه است':'خطا '+e,true)}
 function el(tag,txt,cls){const e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e}
 function tab(n){for(let i=0;i<6;i++){document.getElementById('s'+i).hidden=i!==n;document.querySelectorAll('nav button')[i].className=i===n?'on':''}}
 function when(t){return t?new Date(t).toLocaleString('fa-IR',{dateStyle:'short',timeStyle:'short'}):'نامشخص'}
-async function load(){try{D=await api('/admin/players');login.hidden=true;app.hidden=false;dash();draw();tools();events();raceList();shopForm();gid.value=D.cfg.gid||''}catch(e){fail(e)}}
+async function load(){try{D=await api('/admin/players');login.hidden=true;app.hidden=false;dash();draw();tools();events();raceList();shopForm();sales();gid.value=D.cfg.gid||''}catch(e){fail(e)}}
 async function act(code,action,value){try{await api('/admin/act',{code,action,value});await load()}catch(e){fail(e)}}
 async function post(v){try{await api('/admin/post',{type:type.value,text:v,delay:delay.value});text.value=delay.value='';toast('انجام شد');load()}catch(e){fail(e)}}
 async function giftAll(who){const n=Number(all.value);if(n>0&&await ui(n+' سکه برای '+(who?'فعال‌های هفته':'همه')+' ارسال شود؟')){all.value='';act(who,'giftall',n)}}
@@ -77,14 +78,23 @@ for(const [k,n] of [['games','بازی‌ها'],['active','بازدید روزا
 const c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0),'c'),b=el('div','','bars'),max=Math.max(1,...a);for(const v of a){const i=el('i','');i.style.height=v/max*100+'%';i.onclick=()=>toast(n+': '+v);b.append(i)}c.append(b,el('small','بیشینه: '+max+(range===365?' • هر ستون ۳۰ روز':'')));s0.append(c)}
 const r=el('div','میزهای زنده','c');for(const fee of D.cfg.fees){const x=D.rooms[fee]||{play:0,wait:0};r.append(el('div','ورودی '+fee+': '+x.play/2+' بازی، '+x.wait+' منتظر'))}
 const b=el('button','تازه‌سازی');b.onclick=load;s0.append(r,b)}
+function thumb(id,size){const i=el('img','');i.src='/thumbs/'+(/^(tbl|cue)/.test(id)?id:'coin')+'.webp';i.loading='lazy';i.style.cssText='width:'+size+'px;height:'+size+'px;object-fit:contain;flex:none';return i}
+function label(id){const x=ITEMS.find(a=>a[0]===id);return x?(id[0]==='t'?'میز ':'چوب ')+x[1]:id}
+function strip(ids){const r=el('div','');for(const id of ids){const i=thumb(id,56);i.title=label(id);r.append(i)}return r}
+function buyRow(b){const r=el('div','','c');r.style.cssText='display:flex;gap:10px;align-items:center';const item=/^(tbl|cue)/.test(b.sku);r.append(thumb(b.sku,56),el('div',(item?label(b.sku):b.title)+' • '+b.price.toLocaleString('fa-IR')+' تومان • '+b.name+(b.code?' ('+b.code+')':'')+' • '+when(b.t)));return r}
+function pick(p){const o=el('div','');o.style.cssText='position:fixed;inset:0;background:#080c22;overflow:auto;padding:14px;z-index:8';const x=el('button','بستن','no');x.onclick=()=>o.remove();const g=el('div','','g');
+for(const [id] of ITEMS){if(id==='tbl0'||id==='cue0')continue;const has=p.items.includes(id)||D.buys.some(b=>b.code===p.code&&b.sku===id),c=el('div',label(id)+(has?' ✓':''),'c');c.prepend(thumb(id,80));c.style.opacity=has?.4:1;if(!has)c.onclick=async()=>{if(await ui(label(id)+' به '+p.name+' هدیه شود؟')){o.remove();await act(p.code,'giftitem',id);toast('هدیه ثبت شد')}};g.append(c)}
+o.append(x,el('h3','هدیه به '+p.name),g);document.body.append(o)}
+function sales(){buys.textContent='';buys.append(el('div','تعداد: '+D.buys.length+' • جمع تقریبی: '+D.buys.reduce((a,b)=>a+b.price,0).toLocaleString('fa-IR')+' تومان'));for(const b of D.buys.slice(0,100))buys.append(buyRow(b))}
 function draw(){list.textContent='';const now=Date.now(),test={all:()=>1,on:p=>p.on,new:p=>now-p.born<W,idle:p=>p.seen&&now-p.seen>W,ban:p=>p.ban,flag:p=>p.flag,note:p=>p.note}[f.value];
 found=D.players.filter(p=>test(p)&&(p.name+' '+p.code+' '+p.note).includes(q.value)).sort((a,b)=>b[o.value]-a[o.value]);
 list.append(el('small',found.length+' نتیجه'));
 for(const p of found.slice(0,100)){const d=el('details','','c');d.append(el('summary',(p.on?'🟢 ':'')+p.name+(p.ban?' ⛔':'')+(p.flag?' ⚠️':'')+' • برد '+p.wins));
-const av=el('span',[...p.name][0]||'؟','av');av.style.background='hsl('+p.code%360+' 65% 45%)';d.firstChild.prepend(av);const k=el('input','');k.type='checkbox';k.style.width='auto';k.checked=sel.has(p.code);k.onclick=e=>{e.stopPropagation();k.checked?sel.add(p.code):sel.delete(p.code);count()};d.firstChild.prepend(k);d.append(el('div','هفته '+p.week+' • ماه '+p.month));d.append(el('div','🪙 '+(p.coins===null?'گزارش نشده':p.coins)+' • سطح '+(p.level||'؟')+(p.take?' • کسر در انتظار '+p.take:'')));if(p.email)d.append(el('div','✉️ '+p.email));d.append(el('div','کد '+p.code+' • آخرین بازدید: '+when(p.seen)));
+const av=el('span',[...p.name][0]||'؟','av');av.style.background='hsl('+p.code%360+' 65% 45%)';d.firstChild.prepend(av);const k=el('input','');k.type='checkbox';k.style.width='auto';k.checked=sel.has(p.code);k.onclick=e=>{e.stopPropagation();k.checked?sel.add(p.code):sel.delete(p.code);count()};d.firstChild.prepend(k);d.append(el('div','هفته '+p.week+' • ماه '+p.month));d.append(el('div','🪙 '+(p.coins===null?'گزارش نشده':p.coins)+' • سطح '+(p.level||'؟')+(p.take?' • کسر در انتظار '+p.take:'')));if(p.items.length){d.append(el('div','🎁 هدیه‌شده:'));d.append(strip(p.items))}const mine=D.buys.filter(b=>b.code===p.code);if(mine.length){d.append(el('div','🛒 خریدها:'));for(const b of mine)d.append(buyRow(b))}
+if(p.email)d.append(el('div','✉️ '+p.email));d.append(el('div','کد '+p.code+' • آخرین بازدید: '+when(p.seen)));
 if(p.gift)d.append(el('div','هدیه در انتظار: '+p.gift));if(p.until&&p.ban)d.append(el('div','مسدود تا '+when(p.until)));if(p.note)d.append(el('div','📝 '+p.note));
 const btn=(t,fn,cls)=>{const b=el('button',t,cls);b.onclick=fn;d.append(b)},ask=async(a,m,v)=>{const x=await ui(m,v??'');if(x!==null&&x.trim())act(p.code,a,x.trim())};
-btn('هدیه',()=>ask('gift','چند سکه؟'),'ok');
+btn('هدیه سکه',()=>ask('gift','چند سکه؟'),'ok');btn('🎁 هدیه میز/چوب',()=>pick(p),'ok');
 if(p.ban)btn('رفع مسدودی',()=>act(p.code,'ban',false),'ok');else btn('مسدود',async()=>{const h=await ui('چند ساعت؟ (۰ = دائمی، عدد انگلیسی)','24');if(h!==null&&/^[0-9]+$/.test(h))act(p.code,'ban',Number(h))},'no');
 btn('کسر سکه',()=>ask('take','چند سکه کم شود؟'),'no');btn('قطع اتصال',()=>act(p.code,'kick'));btn('یادداشت',()=>ask('note','یادداشت',p.note));btn('تغییر نام',()=>ask('name','نام جدید',p.name));
 btn('اصلاح برد',()=>ask('wins','تعداد برد (برد هفته و ماه صفر می‌شود)',p.wins),'no');

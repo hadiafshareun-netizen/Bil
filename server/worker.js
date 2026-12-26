@@ -121,7 +121,7 @@ export class Hub {
     if (!pack && !isItem(sku)) return new Response('unknown', { status: 404 });
     let a = await db.get('iap:' + p.purchaseToken);
     if (!a) {
-      a = { guest, sku, coins: pack ? pack.coins : store.bonus, t: Date.now() };
+      a = { guest, sku, coins: pack ? pack.coins : store.bonus, t: Date.now(), price: pack?.price ?? store.items[sku]?.price ?? store.price };
       await db.put('iap:' + p.purchaseToken, a);
     }
     return Response.json({ coins: a.guest === guest ? a.coins : 0 });
@@ -143,9 +143,12 @@ export class Hub {
     const socks = this.state.getWebSockets().map(s => s.deserializeAttachment()), on = new Set([...this.seen.keys(), ...socks.map(a => a.guest)]);
     const rooms = {}; for (const a of socks) { const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
     const st = await db.list({ prefix: 'st:' }), days = Array.from({ length: 365 }, (_, i) => st.get('st:' + (day(Date.now()) - 364 + i)) || { games: 0, active: 0, born: 0 });
+    const sales = [...(await db.list({ prefix: 'iap:' })).values()].sort((a, b) => b.t - a.t);
+    const code = new Map(all.map(([id, u]) => [id.slice(2), u])), cfg = await this.cfg();
+    const buys = sales.map(a => ({ sku: a.sku, t: a.t, price: a.price || 0, code: code.get(a.guest)?.code || '', name: code.get(a.guest)?.name || 'ناشناس', title: cfg.store.packs.find(x => x.sku === a.sku)?.title || a.sku }));
     const mail = new Map([...(await db.list({ prefix: 'g:' })).values()].map(a => ['p:' + a.guest, a.email]));
-    return Response.json({ online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
-      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
+    return Response.json({ buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
+      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -223,6 +226,7 @@ export class Hub {
       const guest = await db.get('c:' + code), u = guest && await db.get('p:' + guest);
       if (!u) return new Response('none', { status: 404 });
       if (action === 'gift') u.gift = Math.min(1e6, (u.gift || 0) + num);
+      else if (action === 'giftitem') { if (!isItem(String(value))) return new Response('bad', { status: 400 }); u.items = [...new Set([...(u.items || []), String(value)])]; }
       else if (action === 'take') u.take = Math.min(1e6, (u.take || 0) + num);
       else if (action === 'ban') { u.ban = value !== false; u.until = num ? now + num * 36e5 : 0; }
       else if (action === 'wins') { u.all = num; delete u.week; delete u.month; }
@@ -237,13 +241,14 @@ export class Hub {
   }
   // حضور + ثبت بازیکن + تحویل هدیه‌ی مدیر
   async beat(guest, name, coins, level) {
-    let gift = 0;
+    let gift = 0, items = [];
     if (/^[0-9a-f-]{36}$/.test(guest)) {
       const db = this.state.storage;
       let u = await db.get('p:' + guest);
       if (name && (!u || !u.code || u.name !== name.slice(0, 30))) { await this.me(guest, name); u = await db.get('p:' + guest); }
       if (u) {
         let changed = false;
+        items = u.items || [];
         const now = Date.now(), old = u.seen || 0, first = day(old) !== day(now);
         if (first) await this.stat('active');
         let claimed = false;
@@ -268,7 +273,7 @@ export class Hub {
     }
     const { count } = await this.online(guest).json();
     const { fees, gid = '', store } = await this.cfg(), { jwt, ...pub } = store;
-    return Response.json({ count, gift, fees, gid, store: { ...pub, dyn: !!jwt } });
+    return Response.json({ count, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });

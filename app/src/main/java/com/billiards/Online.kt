@@ -43,6 +43,7 @@ object Online {
         call("/online?guest=$guest&name=$name&coins=${Profile.wallet(p)}&level=${Profile.info(p).level}", null, null) { j, _ ->
             val gift = j?.optInt("gift") ?: 0
             if (gift != 0) p.edit().putInt("wallet", maxOf(0, Profile.wallet(p) + gift)).apply()
+            j?.optJSONArray("items")?.let { a -> val e = p.edit(); for (i in 0 until a.length()) e.putBoolean("own_" + a.getString(i), true); e.apply() }
             j?.optJSONObject("store")?.let { p.edit().putString("store", it.toString()).apply() }
             j?.optJSONArray("fees")?.let { a -> p.edit().putString("fees", (0 until a.length()).joinToString(",") { a.getInt(it).toString() }).apply() }
             if (j != null) p.edit().putString("gid", j.optString("gid")).apply()
