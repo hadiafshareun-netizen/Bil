@@ -45,6 +45,7 @@ class OnlineActivity : Activity() {
             b.setOnClickListener { play(fee, code.text.toString().filter { it in '0'..'9' }.take(6)) }
             add(b)
         }
+        code.setText(intent.getStringExtra("room") ?: "")
         add(code)
         val stop = Glass.button(this, "لغو جستجو", Glass.BTN_GLASS, 15f)
         stop.setOnClickListener { Online.leave(); status.text = "لغو شد" }

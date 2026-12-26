@@ -3,7 +3,7 @@ export default {
   fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/admin', '/admin/post'].includes(p);
+    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/admin', '/admin/post'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -29,7 +29,7 @@ export class Hub {
   async board(period, me) {
     const now = Date.now(), k = period === 'week' ? weekKey(now) : period === 'month' ? monthKey(now) : null;
     const all = [...(await this.state.storage.list({ prefix: 'p:' })).entries()];
-    const rows = all.map(([id, u]) => ({ name: u.name, me: id === 'p:' + me, wins: k === null ? u.all : u[period]?.k === k ? u[period].n : 0 }))
+    const rows = all.map(([id, u]) => ({ name: u.name, code: u.code || '', me: id === 'p:' + me, wins: k === null ? u.all : u[period]?.k === k ? u[period].n : 0 }))
       .filter(r => r.wins > 0).sort((a, b) => b.wins - a.wins);
     rows.forEach((r, i) => r.rank = i + 1);
     return Response.json({ rows: rows.filter(r => r.rank <= 50 || r.me) });
@@ -65,12 +65,29 @@ export class Hub {
     const win = claim === '1' ? a : b;
     await this.win(win.guest, win.name || 'بازیکن');
   }
+  async me(guest, name) {
+    if (!/^[0-9a-f-]{36}$/.test(guest)) return new Response('Bad request', { status: 400 });
+    const db = this.state.storage, u = (await db.get('p:' + guest)) || { all: 0 };
+    while (!u.code) {
+      const c = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
+      if (!(await db.get('c:' + c))) { u.code = c; await db.put('c:' + c, guest); }
+    }
+    u.name = String(name || u.name || 'بازیکن').slice(0, 30);
+    await db.put('p:' + guest, u);
+    return Response.json({ code: u.code });
+  }
+  async find(code) {
+    const guest = await this.state.storage.get('c:' + code), u = guest && await this.state.storage.get('p:' + guest);
+    return u ? Response.json({ code, name: u.name, wins: u.all }) : new Response('none', { status: 404 });
+  }
   fetch(req) {
     const url = new URL(req.url), now = Date.now();
     const ip = req.headers.get('CF-Connecting-IP') || '?';
     if (url.pathname === '/admin') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     if (!this.limit(ip, now)) return new Response('Too many', { status: 429 });
     if (url.pathname === '/board') return this.board(url.searchParams.get('period'), url.searchParams.get('guest'));
+    if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
+    if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news();
     if (url.pathname === '/admin/post' && req.method === 'POST') return this.post(req);
     const guest = url.searchParams.get('guest') || '', room = url.searchParams.get('room') || '';

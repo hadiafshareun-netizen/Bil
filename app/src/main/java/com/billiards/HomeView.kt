@@ -290,7 +290,10 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             p.shader = LinearGradient(r.left, r.top, r.right, r.bottom, 0xFF40C4FF.toInt(), 0xFFB04CFF.toInt(), Shader.TileMode.CLAMP)
             c.drawCircle(cx, cy, rad, p)
             glowAround(c, r, t, 0xFF29B6F6.toInt(), i * 1.4f, 0.5f)
-            txt(c, icons[i], cx, cy + rad * 0.34f, rad * 0.95f, Color.WHITE)
+            // وسط‌چینِ دقیق آیکون بر اساس اندازه‌ی واقعی آن
+            tp.reset(); tp.isAntiAlias = true; tp.textSize = rad * 0.9f; tp.color = Color.WHITE
+            val box = Rect(); tp.getTextBounds(icons[i], 0, icons[i].length, box)
+            c.drawText(icons[i], cx - box.exactCenterX(), cy - box.exactCenterY(), tp)
             txt(c, labels[i], cx, r.bottom + rad * 0.45f, rad * 0.38f, Color.WHITE)
         }
         if (unread) { fresh(); p.color = 0xFFFF3D3D.toInt(); c.drawCircle(rHub[2].right - rHub[2].width() * 0.12f, rHub[2].top + rHub[2].width() * 0.12f, rHub[2].width() * 0.13f, p) }
@@ -366,7 +369,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             "coins" -> cb.onCoins()
             "gear" -> cb.onSettings()
             "nav1" -> cb.onStore()
-            "nav2" -> cb.onSoon("دوستان")
+            "nav2" -> cb.onHub("friends")
             "online" -> cb.onOnline()
             "rank", "events", "news" -> cb.onHub(k)
             "bt" -> cb.onBluetooth()
