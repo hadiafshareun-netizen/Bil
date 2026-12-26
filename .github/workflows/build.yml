@@ -46,6 +46,10 @@ jobs:
         with:
           name: build-log
           path: build.log
+      - name: Show signing SHA-1
+        run: |
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)/apksigner" verify --print-certs app/build/outputs/apk/debug/*.apk | grep SHA-1
+          grep applicationId app/build.gradle.kts
       - name: Read version
         id: v
         run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT

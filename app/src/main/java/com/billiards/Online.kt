@@ -36,6 +36,7 @@ object Online {
 
     /** حضور را اعلام می‌کند؛ نتیجه تعداد آنلاین‌هاست و null یعنی وصل نیست */
     fun presence(p: SharedPreferences, cb: (Int?) -> Unit) {
+        Account.sync(p)
         val guest = p.getString("guest", null)
             ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("guest", it).apply() }
         val name = android.net.Uri.encode(Profile.name(p))
@@ -45,13 +46,9 @@ object Online {
             if (gift != 0) p.edit().putInt("wallet", maxOf(0, Profile.wallet(p) + gift)).apply()
             j?.optJSONObject("prices")?.let { Profile.prices = it; p.edit().putString("prices", it.toString()).apply() }
             j?.optJSONArray("fees")?.let { a -> p.edit().putString("fees", (0 until a.length()).joinToString(",") { a.getInt(it).toString() }).apply() }
+            if (j != null) p.edit().putString("gid", j.optString("gid")).apply()
             cb(j?.optInt("count"))
         }
-    }
-
-    fun sync(p: SharedPreferences, token: String, cb: (Int) -> Unit) {
-        val o = JSONObject().put("wallet", Profile.wallet(p)).put("xp", p.getInt("xp", 0)).put("nick", Profile.name(p))
-        call("/sync", token, o) { _, code -> cb(code) }
     }
 
     fun play(guest: String, room: String, matched: (Int) -> Unit, failed: () -> Unit) {

@@ -4,7 +4,7 @@ export default {
   fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act'].includes(p);
+    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -69,6 +69,33 @@ export class Hub {
     if (next.length) await db.setAlarm(Math.min(...next));
   }
   alarm() { return this.settle(); }
+  // ثبت‌نام/ورود با گوگل؛ پس از ورود، ذخیره با توکن نشست انجام می‌شود
+  async account(req) {
+    const { idToken, session, guest, save } = await req.json(), db = this.state.storage;
+    if (!save || JSON.stringify(save).length > 5000) return new Response('bad', { status: 400 });
+    if (session) {
+      const [sub, secret] = String(session).split('.'), a = await db.get('g:' + sub);
+      if (!a || a.secret !== secret) return new Response('denied', { status: 401 });
+      a.save = save; await db.put('g:' + sub, a);
+      return Response.json({ ok: true });
+    }
+    const { gid } = await this.cfg();
+    if (!gid) return new Response('off', { status: 503 });
+    const res = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(String(idToken)));
+    const t = res.ok ? await res.json() : {};
+    if (t.aud !== gid || !['accounts.google.com', 'https://accounts.google.com'].includes(t.iss) || !(t.exp * 1000 > Date.now()) || !t.sub) return new Response('denied', { status: 401 });
+    let a = await db.get('g:' + t.sub);
+    const old = !!a;
+    if (!a) {
+      if (!/^[0-9a-f-]{36}$/.test(guest)) return new Response('bad', { status: 400 });
+      if (await db.get('gl:' + guest)) return new Response('linked', { status: 409 });
+      a = { guest, save };
+      await db.put('gl:' + guest, t.sub);
+    }
+    a.secret = crypto.randomUUID(); a.email = t.email || '';
+    await db.put('g:' + t.sub, a);
+    return Response.json({ session: t.sub + '.' + a.secret, guest: a.guest, email: a.email, save: old ? a.save : null });
+  }
   async players(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const db = this.state.storage, all = [...(await db.list({ prefix: 'p:' })).entries()];
@@ -76,15 +103,24 @@ export class Hub {
     const socks = this.state.getWebSockets().map(s => s.deserializeAttachment()), on = new Set([...this.seen.keys(), ...socks.map(a => a.guest)]);
     const rooms = {}; for (const a of socks) { const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
     const st = await db.list({ prefix: 'st:' }), days = Array.from({ length: 365 }, (_, i) => st.get('st:' + (day(Date.now()) - 364 + i)) || { games: 0, active: 0, born: 0 });
+    const mail = new Map([...(await db.list({ prefix: 'g:' })).values()].map(a => ['p:' + a.guest, a.email]));
     return Response.json({ online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
-      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
+      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const { code, action, value } = await req.json(), db = this.state.storage, now = Date.now();
     const num = Math.min(1e6, Math.max(0, Math.floor(Number(value) || 0)));
     const log = async () => db.put('log', [{ t: now, action, code: code || '', value: String(value?.title ?? (typeof value === 'object' ? '' : value) ?? '').slice(0, 60) }, ...((await db.get('log')) || [])].slice(0, 100));
-    if (action === 'shop') {
+    if (action === 'export') return Response.json(Object.fromEntries(await db.list()));
+    if (action === 'import') {
+      let data; try { data = JSON.parse(value); } catch {}
+      if (!data || typeof data !== 'object') return new Response('bad', { status: 400 });
+      for (const [k, v] of Object.entries(data)) if (/^((p|c|g|gl|st):|cfg$|news$|log$)/.test(k)) await db.put(k, v);
+      return Response.json({ ok: true });
+    }
+    if (action === 'gid') { const c = await this.cfg(); c.gid = String(value).trim().slice(0, 200); await db.put('cfg', c); }
+    else if (action === 'shop') {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
       const fees = [...new Set((value?.fees || []).map(int).filter(n => n > 0))];
       if (fees.length !== 3) return new Response('bad', { status: 400 });
@@ -187,8 +223,8 @@ export class Hub {
       }
     }
     const { count } = await this.online(guest).json();
-    const { fees, prices } = await this.cfg();
-    return Response.json({ count, gift, fees, prices });
+    const { fees, prices, gid = '' } = await this.cfg();
+    return Response.json({ count, gift, fees, prices, gid });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -263,6 +299,7 @@ export class Hub {
     if (url.pathname === '/admin') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'cache-control': 'no-store' } });
     if (!this.limit(ip, now)) return new Response('Too many', { status: 429 });
     await this.settle();
+    if (url.pathname === '/account' && req.method === 'POST') return this.account(req);
     if (url.pathname === '/board') return this.board(url.searchParams.get('period'), url.searchParams.get('guest'));
     if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '', url.searchParams.get('coins'), url.searchParams.get('level'));
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));

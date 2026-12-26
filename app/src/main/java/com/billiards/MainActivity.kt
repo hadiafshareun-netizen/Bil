@@ -88,7 +88,6 @@ class MainActivity : Activity() {
             val newest = j?.optJSONArray("news")?.optJSONObject(0)?.optLong("t") ?: return@call
             if (::home.isInitialized) home.unread = newest > getSharedPreferences("b", MODE_PRIVATE).getLong("newsSeen", 0)
         }
-        getSharedPreferences("b", MODE_PRIVATE).let { p -> p.getString("token", null)?.let { Online.sync(p, it) { } } }
         if (::home.isInitialized) home.invalidate()
     }
 

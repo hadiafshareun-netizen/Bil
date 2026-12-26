@@ -43,6 +43,9 @@ class OnlineActivity : Activity() {
             live.text = if (n == null) "🔴 آفلاین" else "🟢 $n نفر آنلاین"
             live.setTextColor(if (n == null) 0xFFFF8A80.toInt() else 0xFF69F0AE.toInt())
         }
+        val login = Glass.button(this, prefs.getString("email", null)?.let { "✅ $it" } ?: "ورود / ثبت‌نام با جیمیل", Glass.BTN_BLUE, 15f)
+        login.setOnClickListener { if (!prefs.contains("session")) Account.signIn(this, prefs) { msg -> toast(msg); if (prefs.contains("session")) recreate() } }
+        add(login)
         val code = EditText(this)
         code.hint = "کد اتاق دوستانه (اختیاری)"
         code.inputType = InputType.TYPE_CLASS_NUMBER
@@ -64,7 +67,13 @@ class OnlineActivity : Activity() {
         col.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@OnlineActivity, 12) })
     }
 
+    private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()
+
     private fun play(fee: Int, code: String) {
+        if (prefs.getString("gid", "").orEmpty().isNotEmpty() && !prefs.contains("session")) {
+            status.text = "برای بازی آنلاین اول با جیمیل وارد شوید"
+            return
+        }
         if (Profile.wallet(prefs) < fee) {
             status.text = "سکه کافی نیست (موجودی: ${Profile.wallet(prefs)})"
             return
