@@ -23,7 +23,7 @@ summary{display:flex;align-items:center;gap:10px;list-style:none;font-weight:bol
 <section id=s0></section>
 <section id=s1 hidden><input id=q placeholder="نام، کد یا یادداشت" oninput="draw()"><select id=f onchange="draw()"><option value=all>همه<option value=on>آنلاین<option value=new>تازه‌وارد (۷ روز)<option value=idle>غایب (بیش از ۷ روز)<option value=ban>مسدود<option value=flag>برد مشکوک<option value=note>دارای یادداشت</select><select id=o onchange="draw()"><option value=wins>بیشترین برد<option value=seen>آخرین بازدید<option value=born>جدیدترین<option value=week>برد این هفته<option value=month>برد این ماه</select><div class=c><b id=cnt></b><br><button onclick="pickAll()">انتخاب نتایج (تا ۴۰)</button><button onclick="sel.clear();draw()">لغو</button><button class=ok onclick="bulk('gift')">هدیه گروهی</button><button class=no onclick="bulk('ban')">مسدودی گروهی</button></div><div id=list></div></section>
 <section id=s2 hidden>
-<div class=c><b>پیام و رویداد</b><select id=type><option value=news>اعلان<option value=week>رویداد هفتگی<option value=month>رویداد ماهانه</select><textarea id=text rows=3 maxlength=500></textarea><input id=delay type=number placeholder="انتشار اعلان چند ساعت بعد؟ (خالی = الان)"><button class=ok onclick="post(text.value)">ارسال</button><button class=no onclick="ui('این بخش پاک شود؟').then(y=>y&&post(''))">پاک کردن</button></div>
+<div class=c><b>پیام و رویداد</b><select id=np onchange="if(np.value)text.value=np.value"><option value="">قالب آماده…</select><button onclick="saveTpl('news')">ذخیره متن به‌عنوان قالب</button><select id=type><option value=news>اعلان<option value=week>رویداد هفتگی<option value=month>رویداد ماهانه</select><textarea id=text rows=3 maxlength=500></textarea><input id=delay type=number placeholder="انتشار اعلان چند ساعت بعد؟ (خالی = الان)"><button class=ok onclick="post(text.value)">ارسال</button><button class=no onclick="ui('این بخش پاک شود؟').then(y=>y&&post(''))">پاک کردن</button></div>
 <div class=c><b>هدیه‌ی همگانی</b><input id=all type=number placeholder="تعداد سکه"><button class=ok onclick="giftAll('week')">فعال‌های هفته</button><button onclick="giftAll('')">همه</button></div></section>
 <div class=c><b>جایزه‌ی برترین‌ها</b><br><small>نفر اول کل مبلغ، دوم نصف، سوم یک‌چهارم (بدون مسدود و مشکوک)</small><input id=prize type=number placeholder="جایزه‌ی نفر اول"><button class=ok onclick="reward('week')">برترین‌های هفته</button><button onclick="reward('month')">برترین‌های ماه</button></div></section>
 <section id=s3 hidden>
@@ -31,9 +31,14 @@ summary{display:flex;align-items:center;gap:10px;list-style:none;font-weight:bol
 <div class=c><label><input type=checkbox id=auto style="width:auto"> تازه‌سازی خودکار داشبورد هر ۳۰ ثانیه</label></div>
 <div class=c><b>حالت تعمیرات</b><br><small>بازی آنلاین جدید بسته می‌شود</small><br><button id=mb onclick="toggle()"></button></div>
 <div class=c><b>کلمات ممنوع در نام</b><textarea id=words rows=3 placeholder="با ویرگول جدا کنید"></textarea><button onclick="act('','words',words.value)">ذخیره</button></div>
+<div class=c><b>رنگ برنامه</b><br><button onclick="theme(0)">بنفش</button><button class=ok onclick="theme(130)">سبزآبی</button><button class=no onclick="theme(90)">گرم</button></div>
 <div class=c><button onclick="backup()">کپی پشتیبان بازیکنان</button><button class=no onclick="localStorage.clear();location.reload()">خروج</button></div>
 <div class=c id=log></div></section>
-<nav><button class=on onclick="tab(0)">📊<br>داشبورد</button><button onclick="tab(1)">👥<br>بازیکنان</button><button onclick="tab(2)">🎁<br>ارسال</button><button onclick="tab(3)">⚙️<br>ابزار</button></nav></div>
+<section id=s4 hidden>
+<div class=c><b>📅 حاضری روزانه</b><br><small>سکه‌ی هر روز پشت‌سرهم، خودکار واریز می‌شود</small><div class=g id=days></div><label><input type=checkbox id=aon style="width:auto"> فعال</label><br><button class=ok onclick="saveAttend()">ذخیره</button></div>
+<div class=c><b>🏆 چالش برد</b><select id=tpl onchange="useTpl()"></select><input id=ct placeholder="عنوان"><input id=cg type=number placeholder="تعداد برد لازم"><input id=cr type=number placeholder="جایزه (سکه)"><input id=cd type=number placeholder="مدت (روز)"><button class=ok onclick="saveCh()">ذخیره چالش</button><button onclick="saveTpl('ch')">ذخیره به‌عنوان قالب</button><button onclick="edit='';ct.value=cg.value=cr.value=cd.value=''">فرم تازه</button></div>
+<div id=chs></div><div class=c><b>📨 پیام‌های فرستاده‌شده</b><div id=sent></div></div><div class=c><b>🗂 قالب‌های من</b><div id=mine></div></div></section>
+<nav><button class=on onclick="tab(0)">📊<br>داشبورد</button><button onclick="tab(1)">👥<br>بازیکنان</button><button onclick="tab(2)">🎁<br>ارسال</button><button onclick="tab(3)">⚙️<br>ابزار</button><button onclick="tab(4)">🏆<br>رویداد</button></nav></div>
 <div id=sh hidden><div><p id=sm></p><input id=si><button class=ok id=sy>تأیید</button><button id=sn>انصراف</button></div></div><div id=tt hidden></div>
 <script>
 let D,found=[];const W=6048e5,sel=new Set();
@@ -49,16 +54,18 @@ function toast(m,bad){tt.textContent=m;tt.style.background=bad?'#b5173a':'';tt.h
 function ui(m,v){return new Promise(done=>{sm.textContent=m;si.hidden=v===undefined;si.value=v??'';sh.hidden=false;sy.onclick=()=>{sh.hidden=true;done(v===undefined?true:si.value)};sn.onclick=()=>{sh.hidden=true;done(null)}})}
 function fail(e){toast(e===401?'رمز اشتباه است':'خطا '+e,true)}
 function el(tag,txt,cls){const e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e}
-function tab(n){for(let i=0;i<4;i++){document.getElementById('s'+i).hidden=i!==n;document.querySelectorAll('nav button')[i].className=i===n?'on':''}}
+function tab(n){for(let i=0;i<5;i++){document.getElementById('s'+i).hidden=i!==n;document.querySelectorAll('nav button')[i].className=i===n?'on':''}}
 function when(t){return t?new Date(t).toLocaleString('fa-IR',{dateStyle:'short',timeStyle:'short'}):'نامشخص'}
-async function load(){try{D=await api('/admin/players');login.hidden=true;app.hidden=false;dash();draw();tools()}catch(e){fail(e)}}
+async function load(){try{D=await api('/admin/players');login.hidden=true;app.hidden=false;dash();draw();tools();events()}catch(e){fail(e)}}
 async function act(code,action,value){try{await api('/admin/act',{code,action,value});await load()}catch(e){fail(e)}}
 async function post(v){try{await api('/admin/post',{type:type.value,text:v,delay:delay.value});text.value=delay.value='';toast('انجام شد');load()}catch(e){fail(e)}}
 async function giftAll(who){const n=Number(all.value);if(n>0&&await ui(n+' سکه برای '+(who?'فعال‌های هفته':'همه')+' ارسال شود؟')){all.value='';act(who,'giftall',n)}}
-function dash(){s0.textContent='';const P=D.players,g=el('div','','g'),t=D.days[13];
+function dash(){s0.textContent='';const P=D.players,g=el('div','','g'),t=D.days[364];
 for(const [n,v] of [['آنلاین',D.online],['بازیکنان',P.length],['فعال امروز',t.active],['جدید امروز',t.born],['بازی امروز',t.games],['مشکوک',P.filter(p=>p.flag).length]]){const c=el('div',n,'c');c.prepend(el('b',v));g.append(c)}
 s0.append(g);
-for(const [k,n] of [['games','بازی‌ها'],['active','کاربر فعال'],['born','ثبت‌نام']]){const c=el('div',n+' در ۱۴ روز','c'),b=el('div','','bars'),max=Math.max(1,...D.days.map(d=>d[k]));for(const d of D.days){const i=el('i','');i.style.height=d[k]/max*100+'%';i.title=d[k];b.append(i)}c.append(b,el('small','بیشینه: '+max));s0.append(c)}
+const seg=el('div','','c');for(const [v,n] of [[7,'هفتگی'],[30,'ماهانه'],[365,'سالانه']]){const b=el('button',n,v===range?'ok':'');b.onclick=()=>{range=v;dash()};seg.append(b)}s0.append(seg);
+for(const [k,n] of [['games','بازی‌ها'],['active','بازدید روزانه'],['born','ثبت‌نام']]){let a=D.days.slice(-range).map(d=>d[k]);if(range===365)a=Array.from({length:12},(_,i)=>D.days.slice(5+i*30,35+i*30).reduce((x,d)=>x+d[k],0));
+const c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0),'c'),b=el('div','','bars'),max=Math.max(1,...a);for(const v of a){const i=el('i','');i.style.height=v/max*100+'%';i.onclick=()=>toast(n+': '+v);b.append(i)}c.append(b,el('small','بیشینه: '+max+(range===365?' • هر ستون ۳۰ روز':'')));s0.append(c)}
 const r=el('div','میزهای زنده','c');for(const fee of [250,500,1000]){const x=D.rooms[fee]||{play:0,wait:0};r.append(el('div','ورودی '+fee+': '+x.play/2+' بازی، '+x.wait+' منتظر'))}
 const b=el('button','تازه‌سازی');b.onclick=load;s0.append(r,b)}
 function draw(){list.textContent='';const now=Date.now(),test={all:()=>1,on:p=>p.on,new:p=>now-p.born<W,idle:p=>p.seen&&now-p.seen>W,ban:p=>p.ban,flag:p=>p.flag,note:p=>p.note}[f.value];
@@ -75,8 +82,28 @@ btn('اصلاح برد',()=>ask('wins','تعداد برد (برد هفته و م
 if(p.flag)btn('رفع نشان مشکوک',()=>act(p.code,'clear'));list.append(d)}count()}
 async function toggle(){const v=!D.cfg.maint;if(await ui(v?'بازی آنلاین بسته شود؟':'بازی آنلاین باز شود؟'))act('','maint',v)}
 function tools(){mb.textContent=D.cfg.maint?'روشن است — خاموش کن':'خاموش است — روشن کن';mb.className=D.cfg.maint?'no':'ok';words.value=D.cfg.words.join('، ');
-log.textContent='گزارش کارهای مدیر';const N={gift:'هدیه',giftall:'هدیه همگانی',ban:'مسدودی',wins:'اصلاح برد',note:'یادداشت',name:'تغییر نام',kick:'قطع اتصال',clear:'رفع نشان',maint:'تعمیرات',words:'فیلتر نام',top:'جایزه برترین‌ها',restore:'بازیابی'};
+log.textContent='گزارش کارهای مدیر';const N={gift:'هدیه',giftall:'هدیه همگانی',ban:'مسدودی',wins:'اصلاح برد',note:'یادداشت',name:'تغییر نام',kick:'قطع اتصال',clear:'رفع نشان',maint:'تعمیرات',words:'فیلتر نام',top:'جایزه برترین‌ها',restore:'بازیابی',newsedit:'ویرایش اعلان',newsdel:'حذف اعلان',attend:'حاضری',chsave:'چالش',chdel:'حذف چالش',tpsave:'قالب',tpdel:'حذف قالب'};
 for(const l of D.log.slice(0,30))log.append(el('div',when(l.t)+' • '+N[l.action]+' '+l.code+' '+l.value))}
 async function backup(){try{await navigator.clipboard.writeText(JSON.stringify(D.players));toast('کپی شد')}catch(e){toast('کپی نشد',true)}}
+let range=7,edit='';
+const PRE=[{title:'سه‌گانه‌ی امروز',goal:3,reward:300,days:1},{title:'جنگجوی هفته',goal:15,reward:2000,days:7},{title:'آخر هفته‌ی داغ',goal:5,reward:700,days:2},{title:'قهرمان ماه',goal:50,reward:10000,days:30}];
+const MSG=['🎉 رویداد ویژه شروع شد! وارد شوید و جایزه بگیرید.','🛠 بازی به‌زودی برای به‌روزرسانی چند دقیقه بسته می‌شود.','🏆 برندگان هفته اعلام شدند. تبریک!','🎁 هدیه‌ی سکه برای شما ارسال شد.'];
+function theme(h){localStorage.h=h;document.body.style.filter='';for(const e of document.querySelectorAll('h3,nav'))e.style.filter='hue-rotate('+h+'deg)'}
+function row(box,title,sub,onEdit,onDel){const c=el('div','','c');c.append(el('b',title),el('div',sub));if(onEdit){const b=el('button','✏️ ویرایش');b.onclick=onEdit;c.append(b)}const x=el('button','🗑 حذف','no');x.onclick=async()=>{if(await ui('حذف شود؟'))onDel()};c.append(x);box.append(c)}
+function fill(x){ct.value=x.title;cg.value=x.goal;cr.value=x.reward;cd.value=x.days}
+function tpls(){return PRE.concat(D.cfg.templates.filter(t=>t.kind==='ch'))}
+function useTpl(){const x=tpls()[tpl.value];if(x){edit='';fill(x)}}
+function form(){return{title:ct.value.trim(),goal:cg.value,reward:cr.value,days:cd.value}}
+async function saveCh(){const v=form(),isNew=!edit;if(!v.title||!(v.goal>0)||!(v.reward>0)||!(v.days>0))return toast('همه‌ی خانه‌ها را پر کنید',true);await act(edit,'chsave',v);edit='';if(isNew&&await ui('اعلان چالش هم فرستاده شود؟')){try{await api('/admin/post',{type:'news',text:'🏆 '+v.title+': '+v.goal+' برد، جایزه '+v.reward+' سکه'});load()}catch(e){fail(e)}}}
+async function saveTpl(kind){const v=kind==='ch'?form():{title:text.value.slice(0,40),text:text.value};if(!v.title)return toast('اول متن یا عنوان را بنویسید',true);v.kind=kind;await act('','tpsave',v);toast('قالب ذخیره شد')}
+function saveAttend(){act('','attend',{on:aon.checked,rewards:[...days.querySelectorAll('input')].map(i=>i.value)})}
+function events(){aon.checked=D.cfg.attend.on;days.textContent='';D.cfg.attend.rewards.forEach((v,i)=>{const c=el('div','روز '+(i+1),'c'),n=el('input','');n.type='number';n.value=v;c.append(n);days.append(c)});
+tpl.textContent='';const o=el('option','قالب آماده…');o.value='';tpl.append(o);tpls().forEach((t,i)=>{const o=el('option',t.title);o.value=i;tpl.append(o)});
+np.length=1;for(const t of MSG.concat(D.cfg.templates.filter(t=>t.kind==='news').map(t=>t.text))){const o=el('option',t.slice(0,40));o.value=t;np.append(o)}
+chs.textContent='';for(const c of D.cfg.challenges)row(chs,c.title,c.goal+' برد • '+c.reward+' سکه • '+(c.end>Date.now()?'تا '+when(c.end):'تمام شده'),()=>{edit=c.id;fill(c);ct.scrollIntoView();toast('ذخیره، مدت را از امروز می‌شمارد')},()=>act(c.id,'chdel'));
+sent.textContent='';for(const n of D.news.news)row(sent,n.text,(n.t>Date.now()?'⏳ زمان‌بندی: ':'')+when(n.t),async()=>{const v=await ui('ویرایش اعلان',n.text);if(v&&v.trim())act(String(n.t),'newsedit',v.trim())},()=>act(String(n.t),'newsdel'));
+for(const [k,name] of [['week','رویداد هفتگی'],['month','رویداد ماهانه']])if(D.news[k]){const set=async v=>{try{await api('/admin/post',{type:k,text:v});load()}catch(e){fail(e)}};row(sent,name,D.news[k],async()=>{const v=await ui('ویرایش '+name,D.news[k]);if(v&&v.trim())set(v.trim())},()=>set(''))}
+mine.textContent='';for(const t of D.cfg.templates)row(mine,t.title,t.kind==='ch'?'چالش':'پیام',null,()=>act(t.id,'tpdel'))}
+if(localStorage.h)theme(Number(localStorage.h));
 if(localStorage.k)load()
 </script></html>`;

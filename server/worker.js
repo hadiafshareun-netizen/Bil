@@ -41,7 +41,7 @@ export class Hub {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { return (await this.state.storage.get('cfg')) || { maint: false, words: [] }; }
+  async cfg() { return { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], templates: [], ...(await this.state.storage.get('cfg')) }; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
@@ -52,16 +52,32 @@ export class Hub {
     await this.online('').json();
     const socks = this.state.getWebSockets().map(s => s.deserializeAttachment()), on = new Set([...this.seen.keys(), ...socks.map(a => a.guest)]);
     const rooms = {}; for (const a of socks) { const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
-    const days = []; for (let i = 13; i >= 0; i--) days.push((await db.get('st:' + (day(Date.now()) - i))) || { games: 0, active: 0, born: 0 });
-    return Response.json({ online: on.size, rooms, days, cfg: await this.cfg(), log: (await db.get('log')) || [],
+    const st = await db.list({ prefix: 'st:' }), days = Array.from({ length: 365 }, (_, i) => st.get('st:' + (day(Date.now()) - 364 + i)) || { games: 0, active: 0, born: 0 });
+    return Response.json({ online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
       players: all.filter(([, u]) => u.code).map(([id, u]) => ({ name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const { code, action, value } = await req.json(), db = this.state.storage, now = Date.now();
     const num = Math.min(1e6, Math.max(0, Math.floor(Number(value) || 0)));
-    const log = async () => db.put('log', [{ t: now, action, code: code || '', value: String(value ?? '').slice(0, 60) }, ...((await db.get('log')) || [])].slice(0, 100));
-    if (action === 'maint' || action === 'words') {
+    const log = async () => db.put('log', [{ t: now, action, code: code || '', value: String(value?.title ?? value ?? '').slice(0, 60) }, ...((await db.get('log')) || [])].slice(0, 100));
+    if (action === 'newsedit' || action === 'newsdel') {
+      const d = (await db.get('news')) || { news: [] };
+      d.news = action === 'newsdel' ? d.news.filter(n => n.t !== Number(code)) : d.news.map(n => n.t === Number(code) ? { ...n, text: String(value).slice(0, 500) } : n);
+      await db.put('news', d);
+    } else if (['attend', 'chsave', 'chdel', 'tpsave', 'tpdel'].includes(action)) {
+      const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
+      if (action === 'attend') c.attend = { on: !!value?.on, rewards: Array.from({ length: 7 }, (_, i) => int(value?.rewards?.[i])) };
+      else if (action === 'chdel') c.challenges = c.challenges.filter(x => x.id !== code);
+      else if (action === 'tpdel') c.templates = c.templates.filter(x => x.id !== code);
+      else {
+        const list = action === 'chsave' ? c.challenges : c.templates, old = list.find(x => x.id === code);
+        const item = { id: old?.id || crypto.randomUUID(), title: String(value?.title || '').slice(0, 80), text: String(value?.text || '').slice(0, 500), kind: value?.kind === 'ch' ? 'ch' : 'news', goal: Math.max(1, int(value?.goal)), reward: int(value?.reward), days: Math.min(365, Math.max(1, int(value?.days))) };
+        item.end = now + item.days * 864e5;
+        if (old) Object.assign(old, item); else if (list.length < 30) list.push(item);
+      }
+      await db.put('cfg', c);
+    } else if (action === 'maint' || action === 'words') {
       const c = await this.cfg();
       if (action === 'maint') c.maint = !!value; else c.words = String(value).split(/[,،\n]/).map(w => w.trim().toLowerCase()).filter(Boolean).slice(0, 200);
       await db.put('cfg', c);
@@ -109,6 +125,13 @@ export class Hub {
       if (u) {
         const now = Date.now(), old = u.seen || 0, first = day(old) !== day(now);
         if (first) await this.stat('active');
+        if (first) {
+          const { attend } = await this.cfg();
+          if (attend.on && !banned(u)) {
+            u.streak = day(old) === day(now) - 1 ? (u.streak || 0) + 1 : 1;
+            u.gift = (u.gift || 0) + attend.rewards[(u.streak - 1) % 7];
+          }
+        }
         if (u.gift) { gift = u.gift; u.gift = 0; }
         if (gift || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
       }
@@ -135,6 +158,13 @@ export class Hub {
     const h = Math.floor(now / 36e5); u.hour = { k: h, n: u.hour?.k === h ? u.hour.n + 1 : 1 };
     if (u.hour.n > 12) u.flag = true;
     await this.stat('games');
+    const done = {};
+    for (const c of (await this.cfg()).challenges) {
+      if (now > c.end) continue;
+      done[c.id] = (u.ch?.[c.id] || 0) + 1;
+      if (done[c.id] === c.goal) u.gift = (u.gift || 0) + c.reward;
+    }
+    u.ch = done;
     for (const [f, k] of [['week', weekKey(now)], ['month', monthKey(now)]]) u[f] = { k, n: u[f]?.k === k ? u[f].n + 1 : 1 };
     await this.state.storage.put('p:' + sub, u);
   }
