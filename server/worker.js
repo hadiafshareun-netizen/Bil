@@ -54,7 +54,7 @@ export class Hub {
     const rooms = {}; for (const a of socks) { const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
     const days = []; for (let i = 13; i >= 0; i--) days.push((await db.get('st:' + (day(Date.now()) - i))) || { games: 0, active: 0, born: 0 });
     return Response.json({ online: on.size, rooms, days, cfg: await this.cfg(), log: (await db.get('log')) || [],
-      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ name: u.name || '', code: u.code, wins: u.all, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
+      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -65,6 +65,20 @@ export class Hub {
       const c = await this.cfg();
       if (action === 'maint') c.maint = !!value; else c.words = String(value).split(/[,،\n]/).map(w => w.trim().toLowerCase()).filter(Boolean).slice(0, 200);
       await db.put('cfg', c);
+    } else if (action === 'top') {
+      const f = code === 'month' ? 'month' : 'week', k = f === 'month' ? monthKey(now) : weekKey(now);
+      const top = [...(await db.list({ prefix: 'p:' }))].filter(([, u]) => !banned(u) && !u.flag && u[f]?.k === k).sort((a, b) => b[1][f].n - a[1][f].n).slice(0, 3);
+      for (const [i, [id, u]] of top.entries()) { u.gift = Math.min(1e6, (u.gift || 0) + Math.floor(num / 2 ** i)); await db.put(id, u); }
+    } else if (action === 'restore') {
+      // فقط برد و یادداشتِ بازیکنان موجود برمی‌گردد
+      let list; try { list = JSON.parse(value); } catch {}
+      if (!Array.isArray(list)) return new Response('bad', { status: 400 });
+      for (const p of list.slice(0, 5000)) {
+        const guest = await db.get('c:' + p?.code), u = guest && await db.get('p:' + guest);
+        if (!u) continue;
+        u.all = Math.max(0, Math.floor(Number(p.wins) || 0)); u.note = String(p.note || '').slice(0, 300);
+        await db.put('p:' + guest, u);
+      }
     } else if (action === 'giftall') {
       for (const [id, u] of await db.list({ prefix: 'p:' })) {
         if (banned(u) || (code === 'week' && !(now - u.seen < 6048e5))) continue;
