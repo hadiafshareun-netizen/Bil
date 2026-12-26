@@ -4,7 +4,7 @@ export default {
   fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account'].includes(p);
+    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -17,6 +17,14 @@ const weekKey = t => Math.floor((day(t) - 2) / 7);      // هفته از شنب�
 const monthKey = t => fa.format(t);                     // ماه شمسی
 // شناسه‌ی وب گوگل (محرمانه نیست)؛ از پنل هم می‌توان آن را عوض کرد
 const GOOGLE_WEB_ID = '487397050889-u2ca0lcsk5arv9tomtb9sfh8jpcrt8l3.apps.googleusercontent.com';
+const STORE = { price: 50000, bonus: 1000, rsa: '', jwt: '', items: {}, packs: [
+  { sku: 'coin1000', title: 'بسته ۱۰۰۰ سکه', coins: 1000, price: 10000, on: true },
+  { sku: 'coin3000', title: 'بسته ۳۰۰۰ سکه', coins: 3000, price: 25000, on: true },
+  { sku: 'coin5000', title: 'بسته ۵۰۰۰ سکه', coins: 5000, price: 35000, on: true }] };
+const PKG = 'com.billiards.game';
+const isItem = s => /^(tbl|cue)[1-9]\d{0,2}$/.test(s);
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export class Hub {
   constructor(state, env) { this.env = env; this.state = state; this.hits = new Map(); this.seen = new Map(); this.rate = new WeakMap(); }
   limit(ip, now) {
@@ -48,7 +56,7 @@ export class Hub {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { const c = { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; return c; }
+  async cfg() { const c = { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; return c; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
@@ -74,7 +82,7 @@ export class Hub {
   // ثبت‌نام/ورود با گوگل؛ پس از ورود، ذخیره با توکن نشست انجام می‌شود
   async account(req) {
     const { idToken, session, guest, save } = await req.json(), db = this.state.storage;
-    if (!save || JSON.stringify(save).length > 5000) return new Response('bad', { status: 400 });
+    if (!save || JSON.stringify(save).length > 20000) return new Response('bad', { status: 400 });
     if (session) {
       const [sub, secret] = String(session).split('.'), a = await db.get('g:' + sub);
       if (!a || a.secret !== secret) return new Response('denied', { status: 401 });
@@ -98,6 +106,36 @@ export class Hub {
     await db.put('g:' + t.sub, a);
     return Response.json({ session: t.sub + '.' + a.secret, guest: a.guest, email: a.email, save: old ? a.save : null });
   }
+  // تأیید امضای بازار و ثبت خرید؛ هر توکن فقط برای یک بازیکن سکه می‌دهد
+  async iap(req) {
+    const { guest, json, sig } = await req.json(), { store } = await this.cfg(), db = this.state.storage;
+    if (!/^[0-9a-f-]{36}$/.test(guest) || !store.rsa) return new Response('bad', { status: 400 });
+    let p;
+    try {
+      const key = await crypto.subtle.importKey('spki', bytes(store.rsa), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-1' }, false, ['verify']);
+      if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, bytes(sig), new TextEncoder().encode(json))) throw 0;
+      p = JSON.parse(json);
+    } catch { return new Response('denied', { status: 401 }); }
+    if (p.packageName !== PKG || !p.purchaseToken || p.purchaseState) return new Response('denied', { status: 401 });
+    const sku = String(p.productId), pack = store.packs.find(x => x.sku === sku);
+    if (!pack && !isItem(sku)) return new Response('unknown', { status: 404 });
+    let a = await db.get('iap:' + p.purchaseToken);
+    if (!a) {
+      a = { guest, sku, coins: pack ? pack.coins : store.bonus, t: Date.now() };
+      await db.put('iap:' + p.purchaseToken, a);
+    }
+    return Response.json({ coins: a.guest === guest ? a.coins : 0 });
+  }
+  // توکن «تخفیف پویا»ی بازار: قیمت پنل (ریال) با امضای HS256
+  async price(sku) {
+    const { store } = await this.cfg(), pack = store.packs.find(x => x.sku === sku && x.on);
+    const toman = pack ? pack.price : isItem(sku) && !store.items[sku]?.off ? store.items[sku]?.price ?? store.price : 0;
+    if (!store.jwt || !toman) return Response.json({ token: '' });
+    const enc = s => new TextEncoder().encode(s);
+    const body = b64u(enc(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))) + '.' + b64u(enc(JSON.stringify({ price: toman * 10, package_name: PKG, sku, exp: Math.floor(Date.now() / 1000) + 600 })));
+    const key = await crypto.subtle.importKey('raw', enc(store.jwt), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return Response.json({ token: body + '.' + b64u(await crypto.subtle.sign('HMAC', key, enc(body))) });
+  }
   async players(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const db = this.state.storage, all = [...(await db.list({ prefix: 'p:' })).entries()];
@@ -118,7 +156,7 @@ export class Hub {
     if (action === 'import') {
       let data; try { data = JSON.parse(value); } catch {}
       if (!data || typeof data !== 'object') return new Response('bad', { status: 400 });
-      for (const [k, v] of Object.entries(data)) if (/^((p|c|g|gl|st):|cfg$|news$|log$)/.test(k)) await db.put(k, v);
+      for (const [k, v] of Object.entries(data)) if (/^((p|c|g|gl|st|iap):|cfg$|news$|log$)/.test(k)) await db.put(k, v);
       return Response.json({ ok: true });
     }
     if (action === 'gid') { const c = await this.cfg(); c.gid = String(value).trim().slice(0, 200); await db.put('cfg', c); }
@@ -127,7 +165,11 @@ export class Hub {
       const fees = [...new Set((value?.fees || []).map(int).filter(n => n > 0))];
       if (fees.length !== 3) return new Response('bad', { status: 400 });
       c.fees = fees.sort((a, b) => a - b);
-      c.prices = Object.fromEntries(Object.entries(value?.prices || {}).filter(([k]) => /^(tbl|cue)\d{1,3}$/.test(k)).map(([k, v]) => [k, int(v)]));
+      const big = v => Math.min(1e8, Math.max(0, Math.floor(Number(v) || 0)));
+      const packs = (value?.packs || []).slice(0, 30).map(x => ({ sku: String(x.sku).trim(), title: String(x.title).slice(0, 40), coins: int(x.coins), price: big(x.price), on: !!x.on }));
+      if (packs.some(x => !/^[a-z0-9_.]{1,60}$/i.test(x.sku) || isItem(x.sku) || !x.coins || !x.price) || new Set(packs.map(x => x.sku)).size !== packs.length) return new Response('bad', { status: 400 });
+      const items = Object.fromEntries(Object.entries(value?.items || {}).filter(([k]) => isItem(k)).map(([k, v]) => [k, { price: v.price ? big(v.price) : undefined, off: !!v.off }]));
+      c.store = { price: big(value?.price) || STORE.price, bonus: int(value?.bonus), rsa: String(value?.rsa || '').replace(/\s/g, '').slice(0, 1000), jwt: String(value?.jwt || '').trim().slice(0, 1000), packs, items };
       await db.put('cfg', c);
     } else if (['rsave', 'rdel', 'rend'].includes(action)) {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0))), old = c.races.find(x => x.id === code);
@@ -225,8 +267,8 @@ export class Hub {
       }
     }
     const { count } = await this.online(guest).json();
-    const { fees, prices, gid = '' } = await this.cfg();
-    return Response.json({ count, gift, fees, prices, gid });
+    const { fees, gid = '', store } = await this.cfg(), { jwt, ...pub } = store;
+    return Response.json({ count, gift, fees, gid, store: { ...pub, dyn: !!jwt } });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -302,6 +344,8 @@ export class Hub {
     if (!this.limit(ip, now)) return new Response('Too many', { status: 429 });
     await this.settle();
     if (url.pathname === '/account' && req.method === 'POST') return this.account(req);
+    if (url.pathname === '/iap' && req.method === 'POST') return this.iap(req);
+    if (url.pathname === '/price') return this.price(url.searchParams.get('sku') || '');
     if (url.pathname === '/board') return this.board(url.searchParams.get('period'), url.searchParams.get('guest'));
     if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '', url.searchParams.get('coins'), url.searchParams.get('level'));
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));

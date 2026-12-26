@@ -69,10 +69,9 @@ object Profile {
 
     class Item(val id: String, val name: String, val price: Int, val tag: String)
 
-    /** قیمت‌هایی که مدیر از پنل تعیین کرده */
-    var prices = org.json.JSONObject()
-    val tables: List<Item> get() = TableArt.styles.map { Item(it.id, it.name, prices.optInt(it.id, it.price), it.tag) }
-    val cues: List<Item> get() = CueArt.styles.map { Item(it.id, it.name, prices.optInt(it.id, it.price), it.tag) }
+    // price فقط برای نشان کمیابی است؛ قیمت فروش در Shop است
+    val tables: List<Item> get() = TableArt.styles.map { Item(it.id, it.name, it.price, it.tag) }
+    val cues: List<Item> get() = CueArt.styles.map { Item(it.id, it.name, it.price, it.tag) }
 
     private val defaults = setOf("cue0", "tbl0")
 

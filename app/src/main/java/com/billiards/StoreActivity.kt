@@ -1,6 +1,6 @@
 package com.billiards
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
@@ -12,7 +12,8 @@ import android.view.View
 import android.widget.*
 
 /** فروشگاه و کمد من با رابط شیشه‌ای؛ پیش‌نمایش زنده‌ی میز و چوب قبل از خرید. */
-class StoreActivity : Activity() {
+class StoreActivity : ComponentActivity() {
+    private lateinit var shop: Shop
     private lateinit var col: LinearLayout
     private var inv = false
     private var tab = 0
@@ -33,7 +34,17 @@ class StoreActivity : Activity() {
         col.setPadding(d(14), d(52), d(14), d(24))
         scroll.addView(col)
         setContentView(scroll)
+        val prefs = getSharedPreferences("b", MODE_PRIVATE)
+        shop = Shop(this, prefs) { if (!isFinishing && !isDestroyed) build() }
         build()
+        shop.connect()
+        // گرفتن تازه‌ترین قیمت‌های پنل
+        Online.presence(prefs) { if (!isDestroyed) { shop.connect(); build() } }
+    }
+
+    override fun onDestroy() {
+        shop.close()
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -126,7 +137,7 @@ class StoreActivity : Activity() {
         if (kindName == "سکه") { coinPacks(prefs); addBack(); return }
         val kind = if (kindName == "میزها") "tab" else "cue"
         val items = if (kind == "tab") Profile.tables else Profile.cues
-        val shown = if (inv) items.filter { Profile.owned(prefs, it.id) } else items
+        val shown = items.filter { if (inv) Profile.owned(prefs, it.id) else Profile.owned(prefs, it.id) || shop.onSale(it.id) }
         val cur = prefs.getString(kind, items[0].id)
         var row: LinearLayout? = null
         for ((n, item) in shown.withIndex()) {
@@ -149,14 +160,8 @@ class StoreActivity : Activity() {
     }
 
     private fun coinPacks(prefs: SharedPreferences) {
-        val note = TextView(this)
-        note.text = "🎉 پیشنهاد ویژه: همه بسته‌های سکه فعلاً رایگان است!"
-        note.textSize = 14f
-        note.setTextColor(0xFF69F0AE.toInt())
-        note.gravity = Gravity.CENTER
-        note.setPadding(0, d(12), 0, d(2))
-        col.addView(note)
-        val packs = listOf(100 to "بسته شروع", 300 to "بسته نقره‌ای", 1000 to "بسته طلایی", 3000 to "بسته الماس")
+        val packs = shop.packs
+        if (packs.isEmpty()) col.addView(TextView(this).apply { text = "برای دیدن بسته‌ها به اینترنت وصل شو"; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, d(16), 0, 0) })
         for (pk in packs) {
             val row = LinearLayout(this)
             row.orientation = LinearLayout.HORIZONTAL
@@ -167,17 +172,12 @@ class StoreActivity : Activity() {
             val icon = coinIcon(52)
             row.addView(icon)
             val tv = TextView(this)
-            tv.text = "${pk.first} سکه\n${pk.second}   •   رایگان"
+            tv.text = "${pk.coins} سکه\n${pk.title}   •   ${shop.label(pk.sku)}"
             tv.setTextColor(Color.WHITE); tv.textSize = 15f
             tv.setPadding(d(12), 0, d(12), 0)
             row.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
-            val b = Glass.button(this, "دریافت", Glass.BTN_GREEN, 14f)
-            b.setOnClickListener {
-                prefs.edit().putInt("wallet", Profile.wallet(prefs) + pk.first).apply()
-                Sfx.play(Sfx.WIN, 0.5f, 1.2f)
-                Toast.makeText(this, "${pk.first} سکه به حساب تو اضافه شد", Toast.LENGTH_SHORT).show()
-                build()
-            }
+            val b = Glass.button(this, "خرید", Glass.BTN_GREEN, 14f)
+            b.setOnClickListener { shop.buy(pk.sku) }
             row.addView(b)
             col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10) })
         }
@@ -223,8 +223,7 @@ class StoreActivity : Activity() {
             val o = TextView(this); o.text = if (item.price == 0) "رایگان" else "✓ مالک هستی"; o.textSize = 12f
             o.setTextColor(0xFF69F0AE.toInt()); priceRow.addView(o)
         } else {
-            priceRow.addView(coinIcon(18))
-            val pr = TextView(this); pr.text = " ${item.price}"; pr.textSize = 14f
+            val pr = TextView(this); pr.text = shop.label(item.id); pr.textSize = 14f
             pr.setTextColor(0xFFFFD54F.toInt()); pr.typeface = Typeface.DEFAULT_BOLD; priceRow.addView(pr)
         }
         card.addView(priceRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = d(6) })
@@ -314,30 +313,20 @@ class StoreActivity : Activity() {
         st.textSize = 14f
         st.gravity = Gravity.CENTER
         st.setPadding(0, d(4), 0, d(2))
-        val w = Profile.wallet(prefs)
         when {
             equipped -> { st.text = "✓ این مورد الان فعال است"; st.setTextColor(0xFF69F0AE.toInt()) }
             owned -> { st.text = "✓ مالک آن هستی"; st.setTextColor(0xFF69F0AE.toInt()) }
-            w >= item.price -> { st.text = "قیمت: ${item.price} سکه   •   موجودی تو: $w"; st.setTextColor(0xFFFFD54F.toInt()) }
-            else -> { st.text = "قیمت: ${item.price} سکه   •   موجودی تو: $w (کم است — از زبانه «سکه» رایگان بگیر)"; st.setTextColor(0xFFFF8A80.toInt()) }
+            else -> { st.text = "قیمت: ${shop.label(item.id)}   •   🎁 ${shop.bonus} سکه هدیه"; st.setTextColor(0xFFFFD54F.toInt()) }
         }
         box.addView(st)
 
         val okText = when {
             equipped -> null
             owned -> "انتخاب"
-            else -> "خرید  ${item.price} سکه"
+            else -> "خرید  ${shop.label(item.id)}"
         }
         Glass.sheet(this, item.name, box, okText, {
-            if (!owned) {
-                val wl = Profile.wallet(prefs)
-                if (wl < item.price) {
-                    Toast.makeText(this, "سکه کافی نیست — از زبانه «سکه» رایگان بگیر", Toast.LENGTH_SHORT).show()
-                    return@sheet
-                }
-                prefs.edit().putInt("wallet", wl - item.price).putBoolean("own_" + item.id, true).apply()
-                Sfx.play(Sfx.WIN, 0.5f, 1.3f)
-            }
+            if (!owned) { shop.buy(item.id); return@sheet }
             prefs.edit().putString(kind, item.id).apply()
             build()
         }, if (okText == null) "بستن" else "بعداً")

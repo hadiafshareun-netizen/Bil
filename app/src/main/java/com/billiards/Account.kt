@@ -14,7 +14,7 @@ import org.json.JSONObject
 /** ثبت‌نام و ورود با جیمیل و ذخیره/بازیابی اطلاعات بازیکن */
 object Account {
     private val numbers = listOf("wallet", "xp", "games", "wins", "trophies", "avatar")
-    private val texts = listOf("name", "tab", "cue")
+    private val texts = listOf("name", "tab", "cue", "paid")
 
     private fun snapshot(p: SharedPreferences): JSONObject {
         val o = JSONObject()

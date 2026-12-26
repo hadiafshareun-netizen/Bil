@@ -27,7 +27,7 @@ jobs:
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
         run: |
           for i in 1 2 3; do
-            if gradle assembleDebug --no-daemon > build.log 2>&1; then
+            if gradle assembleRelease --no-daemon > build.log 2>&1; then
               tail -n 5 build.log
               exit 0
             fi
@@ -48,7 +48,7 @@ jobs:
           path: build.log
       - name: Show signing SHA-1
         run: |
-          "$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)/apksigner" verify --print-certs app/build/outputs/apk/debug/*.apk | grep SHA-1
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk | grep SHA-1
           grep applicationId app/build.gradle.kts
       - name: Read version
         id: v
@@ -56,4 +56,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Billiards-v${{ steps.v.outputs.name }}
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk

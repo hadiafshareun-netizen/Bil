@@ -11,8 +11,8 @@ android {
         applicationId = "com.billiards.game"
         minSdk = 26
         targetSdk = 34
-        versionCode = 46
-        versionName = "1.30.0"
+        versionCode = 47
+        versionName = "1.31.0"
     }
 
     // کلید ثابت: باعث می‌شود نسخه‌های جدید روی نسخه قبلی نصب شوند (بدون حذف برنامه)
@@ -45,6 +45,7 @@ android {
 }
 
 dependencies {
+    implementation("com.github.cafebazaar.Poolakey:poolakey:2.2.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
