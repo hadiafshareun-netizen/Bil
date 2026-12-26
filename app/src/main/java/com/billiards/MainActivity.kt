@@ -82,6 +82,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (::home.isInitialized) home.cups = Profile.cups(getSharedPreferences("b", MODE_PRIVATE))
         ticker.removeCallbacks(beat)
         ticker.post(beat)
         Online.call("/news", null, null) { j, _ ->

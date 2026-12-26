@@ -48,12 +48,22 @@ object Profile {
     }
     fun name(p: SharedPreferences) = p.getString("name", "بازیکن") ?: "بازیکن"
 
+    // جام فقط در بازی آنلاین: هر ۱۰ سکه ورودی = ۱ جام
+    fun cups(p: SharedPreferences) = p.getInt("trophies", 0)
+    fun cupWin(fee: Int) = fee / 10
+    /** کسر باخت: از ۵۰۰ به بالا نصف، ۴۰۰ تا ۴۹۹ یک‌چهارم، زیر ۴۰۰ هیچ */
+    fun cupLoss(cups: Int, fee: Int) = when {
+        cups >= 500 -> cupWin(fee) / 2
+        cups >= 400 -> cupWin(fee) / 4
+        else -> 0
+    }
+
     fun addResult(p: SharedPreferences, won: Boolean, draw: Boolean) {
         val e = p.edit()
         e.putInt("xp", p.getInt("xp", 0) + if (won) 40 else if (draw) 20 else 15)
         e.putInt("wallet", wallet(p) + if (won) 5 else if (draw) 2 else 1)
         e.putInt("games", p.getInt("games", 0) + 1)
-        if (won) { e.putInt("wins", p.getInt("wins", 0) + 1); e.putInt("trophies", p.getInt("trophies", 0) + 1) }
+        if (won) { e.putInt("wins", p.getInt("wins", 0) + 1) }
         e.apply()
     }
 

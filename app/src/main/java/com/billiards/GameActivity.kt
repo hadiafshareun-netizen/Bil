@@ -59,12 +59,20 @@ class GameActivity : Activity() {
         // ورودی فقط برای یک دست است؛ برنده جایزه را می‌گیرد، بازنده هیچ
         val fee = intent.getIntExtra("fee", 0)
         var settled = false
+        val cupRisk = intent.getIntExtra("cupRisk", 0)
+        fun cupResult(won: Boolean, draw: Boolean) {
+            val change = if (won) cupRisk + Profile.cupWin(fee) else if (draw) cupRisk else 0
+            prefs.edit().putInt("trophies", Profile.cups(prefs) + change).apply()
+            val text = if (won) "+${Profile.cupWin(fee)} جام" else if (draw) "جام بدون تغییر" else "-$cupRisk جام"
+            Toast.makeText(this, "🏆 $text", Toast.LENGTH_LONG).show()
+        }
         v.onOver = { winner ->
             if (fee > 0 && winner != -1) BtLink.send("RESULT|" + if (winner == local) 1 else 0)
             val before = Profile.wallet(prefs)
             Profile.addResult(prefs, winner == local, winner == -1)
             if (fee > 0) {
                 val pay = if (settled) 0 else if (winner == local) fee * 9 / 5 else if (winner == -1) fee else 0
+                if (!settled) cupResult(winner == local, winner == -1)
                 settled = true
                 prefs.edit().putInt("wallet", before + pay).apply()
             }
@@ -75,6 +83,7 @@ class GameActivity : Activity() {
                 if (fee > 0 && !settled && Online.opponentLeft) {
                     settled = true
                     prefs.edit().putInt("wallet", Profile.wallet(prefs) + fee * 9 / 5).apply()
+                    cupResult(true, false)
                 }
                 Toast.makeText(this, "اتصال قطع شد", Toast.LENGTH_SHORT).show()
                 finish()

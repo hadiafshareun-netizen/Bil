@@ -44,6 +44,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     var unread = false
+    var cups = 0
     var onlineCount: Int? = null   // null یعنی به سرور وصل نیست
     private val hubKeys = arrayOf("rank", "events", "news")
     private val rHub = Array(3) { RectF() }
@@ -300,6 +301,12 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             c.drawText(icons[i], cx, cy - box.exactCenterY(), tp)
             txt(c, labels[i], cx, r.bottom + rad * 0.45f, rad * 0.38f, Color.WHITE)
         }
+        // نشان جام، زیر زنگوله
+        val b = rHub[2]; val cy = b.bottom + b.width() * 0.85f
+        fresh(); p.color = 0xCC080C26.toInt()
+        rect.set(b.centerX() - b.width() * 0.6f, cy - b.width() * 0.22f, b.centerX() + b.width() * 0.6f, cy + b.width() * 0.22f)
+        c.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, p)
+        txt(c, "🏆 ${fa(cups.toString())}", rect.centerX(), cy, rect.height() * 0.58f, 0xFFFFD54F.toInt())
         if (unread) { fresh(); p.color = 0xFFFF3D3D.toInt(); c.drawCircle(rHub[2].right - rHub[2].width() * 0.12f, rHub[2].top + rHub[2].width() * 0.12f, rHub[2].width() * 0.13f, p) }
     }
 

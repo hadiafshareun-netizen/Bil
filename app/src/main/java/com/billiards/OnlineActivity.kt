@@ -33,7 +33,7 @@ class OnlineActivity : Activity() {
         status = TextView(this)
         status.gravity = Gravity.CENTER
         status.setTextColor(0xFFFFE082.toInt())
-        status.text = "سکه‌ی شما: ${Profile.wallet(prefs)}"
+        status.text = "سکه‌ی شما: ${Profile.wallet(prefs)}  •  🏆 ${Profile.cups(prefs)} جام"
         add(status)
         val live = TextView(this)
         live.gravity = Gravity.CENTER
@@ -52,7 +52,7 @@ class OnlineActivity : Activity() {
         code.setTextColor(-1)
         code.setHintTextColor(0x99FFFFFF.toInt())
         for (fee in prefs.getString("fees", "250,500,1000")!!.split(",").map { it.toInt() }) {
-            val b = Glass.button(this, "ورودی $fee  •  جایزه‌ی برنده ${fee * 9 / 5}", Glass.BTN_GREEN, 16f)
+            val b = Glass.button(this, "ورودی $fee  •  جایزه‌ی برنده ${fee * 9 / 5}  •  🏆 ${Profile.cupWin(fee)}", Glass.BTN_GREEN, 16f)
             b.setOnClickListener { play(fee, code.text.toString().filter { it in '0'..'9' }.take(6)) }
             add(b)
         }
@@ -84,8 +84,10 @@ class OnlineActivity : Activity() {
         val room = if (code.isEmpty()) "$fee" else "$fee-$code"
         Online.play(guest, room, { local ->
             matched = true
-            prefs.edit().putInt("wallet", Profile.wallet(prefs) - fee).apply()
-            startActivity(Ui.gameIntent(this, 1, local, 2).putExtra("fee", fee)
+            // باخت از همین حالا کم می‌شود تا خروج وسط بازی فرار از کسر نباشد؛ با برد یا مساوی برمی‌گردد
+            val risk = Profile.cupLoss(Profile.cups(prefs), fee)
+            prefs.edit().putInt("wallet", Profile.wallet(prefs) - fee).putInt("trophies", Profile.cups(prefs) - risk).apply()
+            startActivity(Ui.gameIntent(this, 1, local, 2).putExtra("fee", fee).putExtra("cupRisk", risk)
                 .putExtra("pro", true).putExtra("shotSec", 30).putExtra("matchSec", 0))
             finish()
         }, { status.text = "اتصال برقرار نشد؛ اینترنت و VPN را بررسی کنید (یا حساب مسدود شده است)" })
