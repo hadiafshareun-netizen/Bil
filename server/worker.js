@@ -175,8 +175,9 @@ export class Hub {
     const code = new Map(all.map(([id, u]) => [id.slice(2), u])), cfg = await this.cfg();
     const buys = sales.map(a => ({ sku: a.sku, t: a.t, price: a.price || 0, code: code.get(a.guest)?.code || '', name: code.get(a.guest)?.name || 'ناشناس', title: cfg.store.packs.find(x => x.sku === a.sku)?.title || a.sku }));
     const accts = [...(await db.list({ prefix: 'g:' })).values()], owner = new Map(accts.map(a => [a.code, a]));
-    const who = a => code.get(a?.guest)?.name || a?.email || 'ناشناس';
-    const invites = accts.filter(a => a.used).sort((a, b) => b.usedAt - a.usedAt).slice(0, 200).map(a => ({ who: who(a), by: who(owner.get(a.used)), t: a.usedAt }));
+    const who = a => (code.get(a?.guest)?.name || a?.email || 'ناشناس') + (code.get(a?.guest)?.code ? ' (' + code.get(a.guest).code + ')' : '');
+    const pc = a => code.get(a?.guest)?.code || '';
+    const invites = accts.filter(a => a.used).sort((a, b) => b.usedAt - a.usedAt).map(a => ({ who: who(a), by: who(owner.get(a.used)), whoCode: pc(a), byCode: pc(owner.get(a.used)), t: a.usedAt }));
     const mail = new Map([...(await db.list({ prefix: 'g:' })).values()].map(a => ['p:' + a.guest, a.email]));
     return Response.json({ invites, buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
       players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
