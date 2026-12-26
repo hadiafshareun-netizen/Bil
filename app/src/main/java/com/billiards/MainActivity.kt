@@ -43,7 +43,7 @@ class MainActivity : Activity() {
                 Ui.go(this@MainActivity, Intent(this@MainActivity, HubActivity::class.java).putExtra("tab", tab))
             }
             override fun onOnline() {
-                settingsDialog("تنظیمات بازی آنلاین", false) { Ui.go(this@MainActivity, Intent(this@MainActivity, OnlineActivity::class.java)) }
+                settingsDialog("تنظیمات بازی آنلاین", false, online = true) { Ui.go(this@MainActivity, Intent(this@MainActivity, OnlineActivity::class.java)) }
             }
             override fun onSoon(what: String) {
                 Toast.makeText(this@MainActivity, "$what: به‌زودی", Toast.LENGTH_SHORT).show()
@@ -142,7 +142,7 @@ class MainActivity : Activity() {
         return hs
     }
 
-    private fun settingsDialog(title: String, withLevel: Boolean, go: () -> Unit) {
+    private fun settingsDialog(title: String, withLevel: Boolean, online: Boolean = false, go: () -> Unit) {
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
@@ -158,6 +158,8 @@ class MainActivity : Activity() {
         col.addView(picker(Profile.tables, "tab", "tab"))
         col.addView(Glass.title(this, "چوب بیلیارد (از کمد من)"))
         col.addView(picker(Profile.cues, "cue", "cue"))
+        // بازی آنلاین برای همه یکسان است: حالت و زمان انتخابی ندارد
+        if (!online) {
         col.addView(Glass.title(this, "حالت بازی"))
         col.addView(Glass.segmented(this, listOf("ساده", "حرفه‌ای"), if (prefs.getBoolean("pro", true)) 1 else 0) { i ->
             prefs.edit().putBoolean("pro", i == 1).apply()
@@ -171,6 +173,7 @@ class MainActivity : Activity() {
         col.addView(Glass.title(this, "زمان کل مسابقه"))
         col.addView(Glass.segmented(this, listOf("نامحدود", "۵ دقیقه", "۱۰ دقیقه", "۱۵ دقیقه"),
             Math.max(0, times.indexOf(prefs.getInt("matchMin", 0)))) { i -> prefs.edit().putInt("matchMin", times[i]).apply() })
+        }
         Glass.sheet(this, title, col, "شروع", { go() }, "لغو")
     }
 }

@@ -85,7 +85,8 @@ class OnlineActivity : Activity() {
         Online.play(guest, room, { local ->
             matched = true
             prefs.edit().putInt("wallet", Profile.wallet(prefs) - fee).apply()
-            startActivity(Ui.gameIntent(this, 1, local, 2).putExtra("fee", fee))
+            startActivity(Ui.gameIntent(this, 1, local, 2).putExtra("fee", fee)
+                .putExtra("pro", true).putExtra("shotSec", 30).putExtra("matchSec", 0))
             finish()
         }, { status.text = "اتصال برقرار نشد؛ اینترنت و VPN را بررسی کنید (یا حساب مسدود شده است)" })
     }

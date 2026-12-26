@@ -294,7 +294,6 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = rad * 0.11f
             p.shader = LinearGradient(r.left, r.top, r.right, r.bottom, 0xFF40C4FF.toInt(), 0xFFB04CFF.toInt(), Shader.TileMode.CLAMP)
             c.drawCircle(cx, cy, rad, p)
-            glowAround(c, r, t, 0xFF29B6F6.toInt(), i * 1.4f, 0.5f)
             // وسط‌چینِ دقیق آیکون بر اساس اندازه‌ی واقعی آن
             tp.reset(); tp.isAntiAlias = true; tp.textSize = rad * 0.9f; tp.color = Color.WHITE; tp.textAlign = Paint.Align.CENTER
             val box = Rect(); tp.getTextBounds(icons[i], 0, icons[i].length, box)
