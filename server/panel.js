@@ -27,13 +27,13 @@ summary{display:flex;align-items:center;gap:10px;list-style:none;font-weight:bol
 <div class=c><b>هدیه‌ی همگانی</b><input id=all type=number placeholder="تعداد سکه"><button class=ok onclick="giftAll('week')">فعال‌های هفته</button><button onclick="giftAll('')">همه</button></div></section>
 <div class=c><b>جایزه‌ی برترین‌ها</b><br><small>نفر اول کل مبلغ، دوم نصف، سوم یک‌چهارم (بدون مسدود و مشکوک)</small><input id=prize type=number placeholder="جایزه‌ی نفر اول"><button class=ok onclick="reward('week')">برترین‌های هفته</button><button onclick="reward('month')">برترین‌های ماه</button></div></section>
 <section id=s3 hidden>
+<div class=c><b>🔑 ورود با جیمیل</b><input id=gid placeholder="Web Client ID"><button class=ok onclick="act('','gid',gid.value)">ذخیره</button></div>
 <div class=c><b>بازیابی پشتیبان</b><textarea id=bk rows=3 placeholder="متن پشتیبان را اینجا بچسبانید"></textarea><button class=no onclick="restore()">بازیابی برد و یادداشت</button></div>
 <div class=c><label><input type=checkbox id=auto style="width:auto"> تازه‌سازی خودکار داشبورد هر ۳۰ ثانیه</label></div>
 <div class=c><b>حالت تعمیرات</b><br><small>بازی آنلاین جدید بسته می‌شود</small><br><button id=mb onclick="toggle()"></button></div>
 <div class=c><b>کلمات ممنوع در نام</b><textarea id=words rows=3 placeholder="با ویرگول جدا کنید"></textarea><button onclick="act('','words',words.value)">ذخیره</button></div>
 <div class=c><b>رنگ برنامه</b><br><button onclick="theme(0)">بنفش</button><button class=ok onclick="theme(130)">سبزآبی</button><button class=no onclick="theme(90)">گرم</button></div>
 <div class=c><b>🛒 فروشگاه و ورودی مسابقه</b><small>سه مبلغ ورودی متفاوت</small><input id=f0 type=number><input id=f1 type=number><input id=f2 type=number><div id=shop></div><button class=ok onclick="saveShop()">ذخیره قیمت‌ها</button></div>
-<div class=c><b>🔑 ورود با جیمیل</b><input id=gid placeholder="Web Client ID"><button class=ok onclick="act('','gid',gid.value)">ذخیره</button></div>
 <div class=c><b>🚚 انتقال سرور</b><button onclick="exportAll()">کپی خروجی کامل</button><textarea id=imp rows=3 placeholder="خروجی کامل را اینجا بچسبانید"></textarea><button class=no onclick="importAll()">ورود به این سرور</button></div>
 <div class=c><button onclick="backup()">کپی پشتیبان بازیکنان</button><button class=no onclick="localStorage.clear();location.reload()">خروج</button></div>
 <div class=c id=log></div></section>

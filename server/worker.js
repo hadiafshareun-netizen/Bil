@@ -15,6 +15,8 @@ const fa = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', mont
 const day = t => Math.floor((t + 126e5) / 864e5);        // روز به وقت تهران
 const weekKey = t => Math.floor((day(t) - 2) / 7);      // هفته از شنبه
 const monthKey = t => fa.format(t);                     // ماه شمسی
+// شناسه‌ی وب گوگل (محرمانه نیست)؛ از پنل هم می‌توان آن را عوض کرد
+const GOOGLE_WEB_ID = '487397050889-u2ca0lcsk5arv9tomtb9sfh8jpcrt8l3.apps.googleusercontent.com';
 export class Hub {
   constructor(state, env) { this.env = env; this.state = state; this.hits = new Map(); this.seen = new Map(); this.rate = new WeakMap(); }
   limit(ip, now) {
@@ -46,7 +48,7 @@ export class Hub {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { return { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; }
+  async cfg() { const c = { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; return c; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
