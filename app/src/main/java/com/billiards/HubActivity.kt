@@ -172,48 +172,10 @@ class HubActivity : Activity() {
         }
     }
 
-    /** قاب‌های حاضری هفت‌روزه */
-    private fun attendance(j: JSONObject) {
-        val a = j.optJSONObject("attend") ?: return
-        val rewards = a.getJSONArray("rewards")
-        val done = a.optInt("done")
-        line("حاضری روزانه؛ هر روز وارد بازی شوید و سکه بگیرید", 0xFFFFD54F.toInt())
-        val row = LinearLayout(this)
-        for (i in 0 until rewards.length()) {
-            val box = TextView(this)
-            box.text = "${if (i < done) "✓" else "روز ${i + 1}"}\n${rewards.getInt(i)}"
-            box.textSize = 12f
-            box.gravity = Gravity.CENTER
-            box.setTextColor(-1)
-            box.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12))
-            box.background = pill(if (i < done) 0xFF0B8F5A.toInt() else 0x33FFFFFF)
-            row.addView(box, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(3, 0, 3, 0) })
-        }
-        add(list, row)
-    }
-
-    private fun challenges(j: JSONObject) {
-        val a = j.optJSONArray("challenges") ?: return
-        for (i in 0 until a.length()) {
-            val c = a.getJSONObject(i)
-            val have = c.getInt("have")
-            val goal = c.getInt("goal")
-            val state = if (have >= goal) "✅ انجام شد" else "$have از $goal برد آنلاین • ${c.getInt("left")} ساعت مانده"
-            line("🏆 ${c.getString("title")}\nجایزه: ${c.getInt("reward")} سکه\n$state")
-            val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-            bar.max = goal
-            bar.progress = have
-            add(list, bar)
-        }
-    }
-
     private fun news(tab: String) {
         load("/news?guest=${guest()}") { j ->
             if (tab == "events") {
-                attendance(j)
-                challenges(j)
-                line("رویداد هفتگی (${j.optInt("weekLeft")} روز مانده)\n${j.optString("week").ifEmpty { "فعلاً رویدادی نیست" }}")
-                line("رویداد ماهانه (${j.optInt("monthLeft")} روز مانده)\n${j.optString("month").ifEmpty { "فعلاً رویدادی نیست" }}")
+                EventsUi(this, list).show(j)
             } else {
                 val a = j.getJSONArray("news")
                 if (a.length() == 0) line("اعلانی نیست")

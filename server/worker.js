@@ -37,8 +37,8 @@ export class Hub {
     const d = (await this.state.storage.get('news')) || { news: [], week: '', month: '' };
     const c = await this.cfg(), u = (await this.state.storage.get('p:' + guest)) || {};
     const challenges = c.challenges.filter(x => x.end > now).map(x => ({ title: x.title, goal: x.goal, reward: x.reward, have: Math.min(x.goal, u.ch?.[x.id] || 0), left: Math.ceil((x.end - now) / 36e5) }));
-    const streak = u.seen && day(now) - day(u.seen) <= 1 ? u.streak || 0 : 0;
-    const attend = c.attend.on ? { rewards: c.attend.rewards, done: streak ? (streak - 1) % 7 + 1 : 0 } : null;
+    const today = u.claim === day(now), streak = today || u.claim === day(now) - 1 ? u.streak || 0 : 0;
+    const attend = c.attend.on ? { rewards: c.attend.rewards, done: today ? (streak - 1) % 7 + 1 : streak % 7, today } : null;
     return Response.json({ challenges, attend, news: d.news.filter(n => n.t <= now), week: d.week, month: d.month, weekLeft: left(weekKey), monthLeft: left(monthKey) });
   }
   admin(req) {
@@ -129,15 +129,18 @@ export class Hub {
       if (u) {
         const now = Date.now(), old = u.seen || 0, first = day(old) !== day(now);
         if (first) await this.stat('active');
-        if (first) {
+        let claimed = false;
+        const today = day(now);
+        if (u.claim !== today && !banned(u)) {
           const { attend } = await this.cfg();
-          if (attend.on && !banned(u)) {
-            u.streak = day(old) === day(now) - 1 ? (u.streak || 0) + 1 : 1;
+          if (attend.on) {
+            u.streak = u.claim === today - 1 ? (u.streak || 0) + 1 : 1;
+            u.claim = today; claimed = true;
             u.gift = (u.gift || 0) + attend.rewards[(u.streak - 1) % 7];
           }
         }
         if (u.gift) { gift = u.gift; u.gift = 0; }
-        if (gift || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
+        if (claimed || gift || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
       }
     }
     const { count } = await this.online(guest).json();
