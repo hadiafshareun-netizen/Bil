@@ -54,14 +54,6 @@ class StoreActivity : ComponentActivity() {
 
     private fun d(v: Int) = Ui.dp(this, v)
 
-    private fun rarity(price: Int): Pair<String, Int> = when {
-        price <= 0 -> Pair("پایه", 0xFF78909C.toInt())
-        price <= 90 -> Pair("معمولی", 0xFF29B6F6.toInt())
-        price <= 140 -> Pair("کمیاب", 0xFF66BB6A.toInt())
-        price <= 200 -> Pair("حماسی", 0xFFAB47BC.toInt())
-        else -> Pair("افسانه‌ای", 0xFFFF7043.toInt())
-    }
-
     private fun badge(text: String, color: Int): TextView {
         val b = TextView(this)
         b.text = text
@@ -186,7 +178,6 @@ class StoreActivity : ComponentActivity() {
     private fun card(item: Profile.Item, kind: String, cur: String?, prefs: SharedPreferences): LinearLayout {
         val owned = Profile.owned(prefs, item.id)
         val equipped = item.id == cur
-        val rar = rarity(item.price)
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
         card.gravity = Gravity.CENTER_HORIZONTAL
@@ -202,7 +193,6 @@ class StoreActivity : ComponentActivity() {
         iv.setPadding(d(4), d(6), d(4), d(6))
         top.addView(iv, FrameLayout.LayoutParams(-1, -1))
         Thumbs.load(iv, kind, item.id, false)
-        top.addView(badge(rar.first, rar.second), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(d(6), d(6), d(6), 0) })
         if (equipped) top.addView(badge("✓ فعال", 0xFF00A152.toInt()), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(d(6), d(6), d(6), 0) })
         card.addView(top, LinearLayout.LayoutParams(-1, d(if (kind == "tab") 96 else 84)))
 
@@ -262,7 +252,6 @@ class StoreActivity : ComponentActivity() {
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
         val owned = Profile.owned(prefs, item.id)
         val equipped = prefs.getString(kind, if (kind == "tab") "tbl0" else "cue0") == item.id
-        val rar = rarity(item.price)
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -280,7 +269,6 @@ class StoreActivity : ComponentActivity() {
             big.setPadding(d(4), d(4), d(4), d(4))
             bigFrame.addView(big, FrameLayout.LayoutParams(-1, -1))
             Thumbs.load(big, "cue", item.id, true)
-            bigFrame.addView(badge(rar.first, rar.second), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(d(12), d(12), 0, 0) })
             box.addView(bigFrame, LinearLayout.LayoutParams(-1, d(190)).apply { bottomMargin = d(8) })
         }
         val frame = FrameLayout(this)
@@ -290,7 +278,6 @@ class StoreActivity : ComponentActivity() {
         frame.background = fg
         frame.setPadding(d(6), d(6), d(6), d(6))
         frame.addView(PreviewView(this, ts, cs), FrameLayout.LayoutParams(-1, -2))
-        if (kind != "cue") frame.addView(badge(rar.first, rar.second), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(d(12), d(12), 0, 0) })
         box.addView(frame, LinearLayout.LayoutParams(-1, -2))
 
         val note = TextView(this)

@@ -146,6 +146,15 @@ class ProfileActivity : Activity() {
         }
         col.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10) })
 
+        val del = Glass.button(this, "🧹  حذف یک باخت  •  ${Profile.LOSS_PRICE} سکه", Glass.BTN_GOLD, 14f)
+        del.setOnClickListener {
+            val ok = Profile.removeLoss(prefs)
+            val msg = if (ok) "یک باخت حذف شد" else if (Profile.losses(prefs) == 0) "باختی برای حذف نداری" else "سکه کافی نیست"
+            android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+            if (ok) { Account.sync(prefs); recreate() }
+        }
+        col.addView(del, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10) })
+
         // ---------- انتخاب آواتار (خانه‌ی اول: عکس من)
         col.addView(Glass.title(this, "آواتار خودت را انتخاب کن", 15f), LinearLayout.LayoutParams(-1, -2))
         val ids = ArrayList<Int>()
