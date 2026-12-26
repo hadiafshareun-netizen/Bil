@@ -46,8 +46,8 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
     var unread = false
     var cups = 0
     var onlineCount: Int? = null   // null یعنی به سرور وصل نیست
-    private val hubKeys = arrayOf("rank", "events", "news")
-    private val rHub = Array(3) { RectF() }
+    private val hubKeys = arrayOf("rank", "events", "news", "invite")
+    private val rHub = Array(4) { RectF() }
     private val src = Rect()
     private val rTop = RectF()
     private val rTitle = RectF()
@@ -118,8 +118,9 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         rHub[0].set(w * 0.06f, top, w * 0.06f + d, top + d)
         rHub[1].set(w * 0.06f, top + d * 1.4f, w * 0.06f + d, top + d * 2.4f)
         rHub[2].set(w * 0.94f - d, top, w * 0.94f, top + d)
+        rHub[3].set(w * 0.94f - d, top + d * 2.35f, w * 0.94f, top + d * 3.35f)
         zones.clear()
-        for (i in 0..2) zones[hubKeys[i]] = rHub[i]
+        for (i in 0..3) zones[hubKeys[i]] = rHub[i]
         val bw = rTop.width(); val bh = rTop.height()
         zones["profile"] = RectF(rTop.left + bw * 0.06f, rTop.top, rTop.left + bw * 0.535f, rTop.bottom)
         zones["coins"] = RectF(rTop.left + bw * 0.56f, rTop.top, rTop.left + bw * 0.84f, rTop.bottom)
@@ -285,9 +286,9 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
 
     // ------------------------------------------------------------------ کارت‌ها
     private fun drawHub(c: Canvas, t: Float) {
-        val icons = arrayOf("🏆", "📅", "🔔")
-        val labels = arrayOf("رتبه‌بندی", "رویدادها", "اعلان‌ها")
-        for (i in 0..2) {
+        val icons = arrayOf("🏆", "📅", "🔔", "🎁")
+        val labels = arrayOf("رتبه‌بندی", "رویدادها", "اعلان‌ها", "دعوت")
+        for (i in 0..3) {
             val r = rHub[i]
             val cx = r.centerX(); val cy = r.centerY(); val rad = r.width() / 2
             fresh(); p.shader = RadialGradient(cx, cy - rad * 0.4f, rad * 1.5f, 0xFF25347A.toInt(), 0xFF080C26.toInt(), Shader.TileMode.CLAMP)
@@ -393,7 +394,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             "nav1" -> cb.onStore()
             "nav2" -> cb.onHub("friends")
             "online" -> cb.onOnline()
-            "rank", "events", "news" -> cb.onHub(k)
+            "rank", "events", "news", "invite" -> cb.onHub(k)
             "bt" -> cb.onBluetooth()
             "robot" -> cb.onRobot(prefs.getInt("level", 1))
         }

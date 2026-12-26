@@ -146,10 +146,10 @@ class ProfileActivity : Activity() {
         }
         col.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10) })
 
-        val del = Glass.button(this, "🧹  حذف یک باخت  •  ${Profile.LOSS_PRICE} سکه", Glass.BTN_GOLD, 14f)
+        val del = Glass.button(this, "🧹  حذف یک باخت  •  ${Profile.LOSS_PRICE} سکه  •  +${Profile.LOSS_CUPS} جام", Glass.BTN_GOLD, 14f)
         del.setOnClickListener {
             val ok = Profile.removeLoss(prefs)
-            val msg = if (ok) "یک باخت حذف شد" else if (Profile.losses(prefs) == 0) "باختی برای حذف نداری" else "سکه کافی نیست"
+            val msg = if (ok) "یک باخت حذف شد و ${Profile.LOSS_CUPS} جام گرفتی" else if (Profile.losses(prefs) == 0) "باختی برای حذف نداری" else "سکه کافی نیست"
             android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
             if (ok) { Account.sync(prefs); recreate() }
         }

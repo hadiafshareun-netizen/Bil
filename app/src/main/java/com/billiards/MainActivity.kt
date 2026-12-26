@@ -40,6 +40,7 @@ class MainActivity : Activity() {
                 settingsDialog("تنظیمات بازی بلوتوثی", false) { Ui.go(this@MainActivity, Intent(this@MainActivity, ConnectActivity::class.java)) }
             }
             override fun onHub(tab: String) {
+                if (tab == "invite") return Invite.show(this@MainActivity, prefs)
                 Ui.go(this@MainActivity, Intent(this@MainActivity, HubActivity::class.java).putExtra("tab", tab))
             }
             override fun onOnline() {

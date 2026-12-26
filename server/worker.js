@@ -4,7 +4,7 @@ export default {
   fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price'].includes(p);
+    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -21,6 +21,7 @@ const STORE = { price: 50000, bonus: 1000, rsa: '', jwt: '', items: {}, packs: [
   { sku: 'coin1000', title: 'بسته ۱۰۰۰ سکه', coins: 1000, price: 10000, on: true },
   { sku: 'coin3000', title: 'بسته ۳۰۰۰ سکه', coins: 3000, price: 25000, on: true },
   { sku: 'coin5000', title: 'بسته ۵۰۰۰ سکه', coins: 5000, price: 35000, on: true }] };
+const INVITE = { on: true, reward: 1000, inviter: 1000, max: 50, days: 7 };
 const PKG = 'com.billiards.game';
 const isItem = s => /^(tbl|cue)[1-9]\d{0,2}$/.test(s);
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -56,7 +57,7 @@ export class Hub {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { const c = { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; return c; }
+  async cfg() { const c = { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; return c; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
@@ -99,7 +100,7 @@ export class Hub {
     if (!a) {
       if (!/^[0-9a-f-]{36}$/.test(guest)) return new Response('bad', { status: 400 });
       if (await db.get('gl:' + guest)) return new Response('linked', { status: 409 });
-      a = { guest, save };
+      a = { guest, save, born: Date.now() };
       await db.put('gl:' + guest, t.sub);
     }
     a.secret = crypto.randomUUID(); a.email = t.email || '';
@@ -136,6 +137,33 @@ export class Hub {
     const key = await crypto.subtle.importKey('raw', enc(store.jwt), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     return Response.json({ token: body + '.' + b64u(await crypto.subtle.sign('HMAC', key, enc(body))) });
   }
+  // کد دعوت: فقط با نشست معتبر جیمیل؛ همه‌ی شرط‌ها در سرور بررسی می‌شود
+  async invite(req) {
+    const { session, use } = await req.json(), db = this.state.storage;
+    const [sub, secret] = String(session).split('.'), a = await db.get('g:' + sub);
+    if (!a || !secret || a.secret !== secret) return new Response('denied', { status: 401 });
+    const { invite: c } = await this.cfg();
+    while (!a.code) {
+      const code = String(1000000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000000);
+      if (!(await db.get('inv:' + code))) { a.code = code; await db.put('inv:' + code, sub); await db.put('g:' + sub, a); }
+    }
+    const reply = error => Response.json({ error, on: c.on, code: a.code, used: !!a.used, count: a.count || 0, max: c.max, reward: c.reward, inviter: c.inviter });
+    if (!use) return reply('');
+    if (!c.on) return reply('دعوت دوستان فعلاً غیرفعال است');
+    if (a.used) return reply('قبلاً یک کد دعوت ثبت کرده‌ای');
+    const owner = await db.get('inv:' + String(use)), o = owner && await db.get('g:' + owner);
+    if (!o) return reply('کد دعوت پیدا نشد');
+    if (owner === sub) return reply('کد خودت را نمی‌توانی ثبت کنی');
+    if (o.used === a.code) return reply('این دوست با کد خودت دعوت شده است');
+    if (c.days && !(Date.now() - a.born < c.days * 864e5)) return reply('کد دعوت فقط برای حساب‌های تازه است');
+    if ((o.count || 0) >= c.max) return reply('سقف دعوت این کد پر شده است');
+    const me = (await db.get('p:' + a.guest)) || { all: 0 }, him = (await db.get('p:' + o.guest)) || { all: 0 };
+    if (banned(me) || banned(him)) return reply('حساب مسدود است');
+    a.used = String(use); a.usedAt = Date.now(); o.count = (o.count || 0) + 1;
+    me.gift = (me.gift || 0) + c.reward; him.gift = (him.gift || 0) + c.inviter;
+    await db.put({ ['g:' + sub]: a, ['g:' + owner]: o, ['p:' + a.guest]: me, ['p:' + o.guest]: him });
+    return reply('');
+  }
   async players(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const db = this.state.storage, all = [...(await db.list({ prefix: 'p:' })).entries()];
@@ -146,8 +174,11 @@ export class Hub {
     const sales = [...(await db.list({ prefix: 'iap:' })).values()].sort((a, b) => b.t - a.t);
     const code = new Map(all.map(([id, u]) => [id.slice(2), u])), cfg = await this.cfg();
     const buys = sales.map(a => ({ sku: a.sku, t: a.t, price: a.price || 0, code: code.get(a.guest)?.code || '', name: code.get(a.guest)?.name || 'ناشناس', title: cfg.store.packs.find(x => x.sku === a.sku)?.title || a.sku }));
+    const accts = [...(await db.list({ prefix: 'g:' })).values()], owner = new Map(accts.map(a => [a.code, a]));
+    const who = a => code.get(a?.guest)?.name || a?.email || 'ناشناس';
+    const invites = accts.filter(a => a.used).sort((a, b) => b.usedAt - a.usedAt).slice(0, 200).map(a => ({ who: who(a), by: who(owner.get(a.used)), t: a.usedAt }));
     const mail = new Map([...(await db.list({ prefix: 'g:' })).values()].map(a => ['p:' + a.guest, a.email]));
-    return Response.json({ buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
+    return Response.json({ invites, buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
       players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
@@ -159,20 +190,24 @@ export class Hub {
     if (action === 'import') {
       let data; try { data = JSON.parse(value); } catch {}
       if (!data || typeof data !== 'object') return new Response('bad', { status: 400 });
-      for (const [k, v] of Object.entries(data)) if (/^((p|c|g|gl|st|iap):|cfg$|news$|log$)/.test(k)) await db.put(k, v);
+      for (const [k, v] of Object.entries(data)) if (/^((p|c|g|gl|st|iap|inv):|cfg$|news$|log$)/.test(k)) await db.put(k, v);
       return Response.json({ ok: true });
     }
     if (action === 'gid') { const c = await this.cfg(); c.gid = String(value).trim().slice(0, 200); await db.put('cfg', c); }
     else if (action === 'shop') {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
       const fees = [...new Set((value?.fees || []).map(int).filter(n => n > 0))];
-      if (fees.length !== 3) return new Response('bad', { status: 400 });
+      if (!fees.length || fees.length > 8) return new Response('bad', { status: 400 });
       c.fees = fees.sort((a, b) => a - b);
       const big = v => Math.min(1e8, Math.max(0, Math.floor(Number(v) || 0)));
       const packs = (value?.packs || []).slice(0, 30).map(x => ({ sku: String(x.sku).trim(), title: String(x.title).slice(0, 40), coins: int(x.coins), price: big(x.price), on: !!x.on }));
       if (packs.some(x => !/^[a-z0-9_.]{1,60}$/i.test(x.sku) || isItem(x.sku) || !x.coins || !x.price) || new Set(packs.map(x => x.sku)).size !== packs.length) return new Response('bad', { status: 400 });
       const items = Object.fromEntries(Object.entries(value?.items || {}).filter(([k]) => isItem(k)).map(([k, v]) => [k, { price: v.price ? big(v.price) : undefined, off: !!v.off }]));
       c.store = { price: big(value?.price) || STORE.price, bonus: int(value?.bonus), rsa: String(value?.rsa || '').replace(/\s/g, '').slice(0, 1000), jwt: String(value?.jwt || '').trim().slice(0, 1000), packs, items };
+      await db.put('cfg', c);
+    } else if (action === 'invite') {
+      const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
+      c.invite = { on: !!value?.on, reward: int(value?.reward), inviter: int(value?.inviter), max: int(value?.max), days: int(value?.days) };
       await db.put('cfg', c);
     } else if (['rsave', 'rdel', 'rend'].includes(action)) {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0))), old = c.races.find(x => x.id === code);
@@ -351,6 +386,7 @@ export class Hub {
     if (url.pathname === '/account' && req.method === 'POST') return this.account(req);
     if (url.pathname === '/iap' && req.method === 'POST') return this.iap(req);
     if (url.pathname === '/price') return this.price(url.searchParams.get('sku') || '');
+    if (url.pathname === '/invite' && req.method === 'POST') return this.invite(req);
     if (url.pathname === '/board') return this.board(url.searchParams.get('period'), url.searchParams.get('guest'));
     if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '', url.searchParams.get('coins'), url.searchParams.get('level'));
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));

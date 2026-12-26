@@ -68,12 +68,13 @@ object Profile {
     }
 
     const val LOSS_PRICE = 50
+    const val LOSS_CUPS = 5
     fun losses(p: SharedPreferences) = (p.getInt("games", 0) - p.getInt("wins", 0)).coerceAtLeast(0)
 
-    /** یک باخت را از آمار حذف می‌کند؛ روی جام‌ها اثری ندارد */
+    /** یک باخت را از آمار حذف می‌کند و جام جایزه می‌دهد */
     fun removeLoss(p: SharedPreferences): Boolean {
         if (losses(p) == 0 || wallet(p) < LOSS_PRICE) return false
-        p.edit().putInt("games", p.getInt("games", 0) - 1).putInt("wallet", wallet(p) - LOSS_PRICE).apply()
+        p.edit().putInt("games", p.getInt("games", 0) - 1).putInt("wallet", wallet(p) - LOSS_PRICE).putInt("trophies", cups(p) + LOSS_CUPS).apply()
         return true
     }
 
