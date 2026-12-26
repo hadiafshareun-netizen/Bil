@@ -38,7 +38,12 @@ object Online {
     fun presence(p: SharedPreferences, cb: (Int?) -> Unit) {
         val guest = p.getString("guest", null)
             ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("guest", it).apply() }
-        call("/online?guest=$guest", null, null) { j, _ -> cb(j?.optInt("count")) }
+        val name = android.net.Uri.encode(Profile.name(p))
+        call("/online?guest=$guest&name=$name", null, null) { j, _ ->
+            val gift = j?.optInt("gift") ?: 0
+            if (gift > 0) p.edit().putInt("wallet", Profile.wallet(p) + gift).apply()
+            cb(j?.optInt("count"))
+        }
     }
 
     fun sync(p: SharedPreferences, token: String, cb: (Int) -> Unit) {

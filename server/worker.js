@@ -1,9 +1,10 @@
+import PAGE from './panel.js';
 // فقط مسیر بازی باز است؛ هر چیز دیگری رد می‌شود
 export default {
   fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post'].includes(p);
+    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -13,10 +14,6 @@ const fa = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', mont
 const day = t => Math.floor((t + 126e5) / 864e5);        // روز به وقت تهران
 const weekKey = t => Math.floor((day(t) - 2) / 7);      // هفته از شنبه
 const monthKey = t => fa.format(t);                     // ماه شمسی
-const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><body dir=rtl style="font-family:sans-serif;max-width:420px;margin:auto;padding:12px">
-<h3>پنل سازنده</h3><input id=k type=password placeholder="ADMIN_KEY" style=width:100%><p><select id=t><option value=news>اعلان<option value=week>رویداد هفتگی<option value=month>رویداد ماهانه</select></p>
-<textarea id=x rows=5 style=width:100% maxlength=500></textarea><p><button onclick="send(x.value)">ثبت</button> <button onclick="send('')">پاک کردن این بخش</button></p><p id=m></p>
-<script>async function send(v){const r=await fetch('/admin/post',{method:'POST',headers:{Authorization:'Bearer '+k.value},body:JSON.stringify({type:t.value,text:v})});m.textContent=r.ok?'انجام شد':'خطا '+r.status}</script>`;
 export class Hub {
   constructor(state, env) { this.env = env; this.state = state; this.hits = new Map(); this.seen = new Map(); this.rate = new WeakMap(); }
   limit(ip, now) {
@@ -39,15 +36,48 @@ export class Hub {
     const d = (await this.state.storage.get('news')) || { news: [], week: '', month: '' };
     return Response.json({ ...d, weekLeft: left(weekKey), monthLeft: left(monthKey) });
   }
-  async post(req) {
+  admin(req) {
     const key = this.env.ADMIN_KEY;
-    if (!key || key.length < 16 || req.headers.get('Authorization') !== 'Bearer ' + key) return new Response('denied', { status: 401 });
+    return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
+  }
+  async players(req) {
+    if (!this.admin(req)) return new Response('denied', { status: 401 });
+    const all = [...(await this.state.storage.list({ prefix: 'p:' })).values()];
+    const online = (await this.online('').json()).count;
+    return Response.json({ online, players: all.filter(u => u.code).map(u => ({ name: u.name || '', code: u.code, wins: u.all, ban: !!u.ban, gift: u.gift || 0 })).sort((a, b) => b.wins - a.wins) });
+  }
+  async act(req) {
+    if (!this.admin(req)) return new Response('denied', { status: 401 });
+    const { code, action, value } = await req.json(), db = this.state.storage;
+    const guest = await db.get('c:' + code), u = guest && await db.get('p:' + guest);
+    if (!u) return new Response('none', { status: 404 });
+    if (action === 'gift') u.gift = Math.min(1e6, (u.gift || 0) + Math.max(0, Math.floor(Number(value) || 0)));
+    else if (action === 'ban') u.ban = !!value;
+    else if (action === 'reset') { u.all = 0; delete u.week; delete u.month; }
+    await db.put('p:' + guest, u);
+    if (u.ban) for (const s of this.state.getWebSockets()) if (s.deserializeAttachment().guest === guest) s.close(4003, 'ban');
+    return Response.json({ ok: true });
+  }
+  // حضور + ثبت بازیکن + تحویل هدیه‌ی مدیر
+  async beat(guest, name) {
+    let gift = 0;
+    if (/^[0-9a-f-]{36}$/.test(guest)) {
+      const db = this.state.storage;
+      let u = await db.get('p:' + guest);
+      if (name && (!u || !u.code || u.name !== name.slice(0, 30))) { await this.me(guest, name); u = await db.get('p:' + guest); }
+      if (u?.gift) { gift = u.gift; u.gift = 0; await db.put('p:' + guest, u); }
+    }
+    const { count } = await this.online(guest).json();
+    return Response.json({ count, gift });
+  }
+  async post(req) {
+    if (!this.admin(req)) return new Response('denied', { status: 401 });
     const { type, text } = await req.json(), v = String(text || '').slice(0, 500);
     const d = (await this.state.storage.get('news')) || { news: [], week: '', month: '' };
     if (type === 'week' || type === 'month') d[type] = v;
     else d.news = v ? [{ t: Date.now(), text: v }, ...d.news].slice(0, 20) : [];
     await this.state.storage.put('news', d);
-    return new Response('ok');
+    return Response.json({ ok: true });
   }
   async win(sub, name) {
     const now = Date.now(), u = (await this.state.storage.get('p:' + sub)) || { all: 0 };
@@ -89,20 +119,23 @@ export class Hub {
     for (const s of this.state.getWebSockets()) if (s.readyState === 1) all.add(s.deserializeAttachment().guest);
     return Response.json({ count: all.size });
   }
-  fetch(req) {
+  async fetch(req) {
     const url = new URL(req.url), now = Date.now();
     const ip = req.headers.get('CF-Connecting-IP') || '?';
-    if (url.pathname === '/admin') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    if (url.pathname === '/admin') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'cache-control': 'no-store' } });
     if (!this.limit(ip, now)) return new Response('Too many', { status: 429 });
     if (url.pathname === '/board') return this.board(url.searchParams.get('period'), url.searchParams.get('guest'));
-    if (url.pathname === '/online') return this.online(url.searchParams.get('guest') || '');
+    if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '');
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news();
     if (url.pathname === '/admin/post' && req.method === 'POST') return this.post(req);
+    if (url.pathname === '/admin/players') return this.players(req);
+    if (url.pathname === '/admin/act' && req.method === 'POST') return this.act(req);
     const guest = url.searchParams.get('guest') || '', room = url.searchParams.get('room') || '';
     if (!/^[0-9a-f-]{36}$/.test(guest) || !/^(250|500|1000)(-\d{1,6})?$/.test(room))
       return new Response('Bad request', { status: 400 });
+    if ((await this.state.storage.get('p:' + guest))?.ban) return new Response('banned', { status: 403 });
     // هر بازیکن فقط یک اتصال دارد
     for (const w of this.state.getWebSockets()) if (w.deserializeAttachment().guest === guest) w.close(4001, 'replaced');
     const [client, ws] = Object.values(new WebSocketPair());

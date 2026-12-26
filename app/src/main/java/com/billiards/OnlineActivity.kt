@@ -78,7 +78,7 @@ class OnlineActivity : Activity() {
             prefs.edit().putInt("wallet", Profile.wallet(prefs) - fee).apply()
             startActivity(Ui.gameIntent(this, 1, local, 2).putExtra("fee", fee))
             finish()
-        }, { status.text = "اتصال برقرار نشد؛ اینترنت و VPN را بررسی کنید" })
+        }, { status.text = "اتصال برقرار نشد؛ اینترنت و VPN را بررسی کنید (یا حساب مسدود شده است)" })
     }
 
     override fun onDestroy() {
