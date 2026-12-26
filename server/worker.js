@@ -46,7 +46,7 @@ export class Hub {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { return { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], ...(await this.state.storage.get('cfg')) }; }
+  async cfg() { return { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
@@ -83,8 +83,15 @@ export class Hub {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const { code, action, value } = await req.json(), db = this.state.storage, now = Date.now();
     const num = Math.min(1e6, Math.max(0, Math.floor(Number(value) || 0)));
-    const log = async () => db.put('log', [{ t: now, action, code: code || '', value: String(value?.title ?? value ?? '').slice(0, 60) }, ...((await db.get('log')) || [])].slice(0, 100));
-    if (['rsave', 'rdel', 'rend'].includes(action)) {
+    const log = async () => db.put('log', [{ t: now, action, code: code || '', value: String(value?.title ?? (typeof value === 'object' ? '' : value) ?? '').slice(0, 60) }, ...((await db.get('log')) || [])].slice(0, 100));
+    if (action === 'shop') {
+      const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
+      const fees = [...new Set((value?.fees || []).map(int).filter(n => n > 0))];
+      if (fees.length !== 3) return new Response('bad', { status: 400 });
+      c.fees = fees.sort((a, b) => a - b);
+      c.prices = Object.fromEntries(Object.entries(value?.prices || {}).filter(([k]) => /^(tbl|cue)\d{1,3}$/.test(k)).map(([k, v]) => [k, int(v)]));
+      await db.put('cfg', c);
+    } else if (['rsave', 'rdel', 'rend'].includes(action)) {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0))), old = c.races.find(x => x.id === code);
       if (action === 'rdel') c.races = c.races.filter(x => x.id !== code);
       else if (action === 'rend') { if (old) old.end = now; }
@@ -180,7 +187,8 @@ export class Hub {
       }
     }
     const { count } = await this.online(guest).json();
-    return Response.json({ count, gift });
+    const { fees, prices } = await this.cfg();
+    return Response.json({ count, gift, fees, prices });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -264,7 +272,7 @@ export class Hub {
     if (url.pathname === '/admin/players') return this.players(req);
     if (url.pathname === '/admin/act' && req.method === 'POST') return this.act(req);
     const guest = url.searchParams.get('guest') || '', room = url.searchParams.get('room') || '';
-    if (!/^[0-9a-f-]{36}$/.test(guest) || !/^(250|500|1000)(-\d{1,6})?$/.test(room))
+    if (!/^[0-9a-f-]{36}$/.test(guest) || !/^\d{1,7}(-\d{1,6})?$/.test(room) || !(await this.cfg()).fees.includes(Number(room.split('-')[0])))
       return new Response('Bad request', { status: 400 });
     if ((await this.cfg()).maint) return new Response('maintenance', { status: 503 });
     if (banned(await this.state.storage.get('p:' + guest))) return new Response('banned', { status: 403 });

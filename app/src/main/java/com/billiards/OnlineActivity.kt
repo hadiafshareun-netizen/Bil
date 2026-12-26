@@ -48,7 +48,7 @@ class OnlineActivity : Activity() {
         code.inputType = InputType.TYPE_CLASS_NUMBER
         code.setTextColor(-1)
         code.setHintTextColor(0x99FFFFFF.toInt())
-        for (fee in intArrayOf(250, 500, 1000)) {
+        for (fee in prefs.getString("fees", "250,500,1000")!!.split(",").map { it.toInt() }) {
             val b = Glass.button(this, "ورودی $fee  •  جایزه‌ی برنده ${fee * 9 / 5}", Glass.BTN_GREEN, 16f)
             b.setOnClickListener { play(fee, code.text.toString().filter { it in '0'..'9' }.take(6)) }
             add(b)
