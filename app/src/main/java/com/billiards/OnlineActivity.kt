@@ -35,6 +35,14 @@ class OnlineActivity : Activity() {
         status.setTextColor(0xFFFFE082.toInt())
         status.text = "سکه‌ی شما: ${Profile.wallet(prefs)}"
         add(status)
+        val live = TextView(this)
+        live.gravity = Gravity.CENTER
+        live.textSize = 16f
+        add(live)
+        Online.presence(prefs) { n ->
+            live.text = if (n == null) "🔴 آفلاین" else "🟢 $n نفر آنلاین"
+            live.setTextColor(if (n == null) 0xFFFF8A80.toInt() else 0xFF69F0AE.toInt())
+        }
         val code = EditText(this)
         code.hint = "کد اتاق دوستانه (اختیاری)"
         code.inputType = InputType.TYPE_CLASS_NUMBER

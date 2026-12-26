@@ -44,6 +44,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     var unread = false
+    var onlineCount: Int? = null   // null یعنی به سرور وصل نیست
     private val hubKeys = arrayOf("rank", "events", "news")
     private val rHub = Array(3) { RectF() }
     private val src = Rect()
@@ -263,8 +264,12 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         AvatarArt.draw(c, Profile.avatar(prefs), tx(0.125f), ty(0.498f), bw * 0.0485f, t)
         val info = Profile.info(prefs)
         // سطح در شش‌ضلعی
-        fresh(); p.color = 0xFF050B26.toInt(); c.drawCircle(tx(0.2288f), ty(0.498f), bw * 0.030f, p)
-        txt(c, fa(info.level.toString()), tx(0.2288f), ty(0.498f), bh * 0.20f, 0xFFFFE082.toInt())
+        val lx = tx(0.2288f); val ly = ty(0.498f); val lr = bw * 0.030f
+        fresh(); p.shader = RadialGradient(lx, ly - lr * 0.4f, lr * 1.5f, 0xFF4FC3FF.toInt(), 0xFF5B2BD9.toInt(), Shader.TileMode.CLAMP)
+        c.drawCircle(lx, ly, lr, p)
+        fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = lr * 0.14f; p.color = 0xFFFFD54F.toInt()
+        c.drawCircle(lx, ly, lr, p)
+        txt(c, fa(info.level.toString()), tx(0.2288f), ty(0.498f), bh * 0.20f, Color.WHITE)
         // نام و نوار تجربه در جای خالی بلند
         val sl = tx(0.250f); val sr = tx(0.510f)
         txt(c, Profile.name(prefs), (sl + sr) / 2, ty(0.40f), bh * 0.20f, Color.WHITE, Paint.Align.CENTER, (sr - sl) * 0.92f)
@@ -291,9 +296,9 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             c.drawCircle(cx, cy, rad, p)
             glowAround(c, r, t, 0xFF29B6F6.toInt(), i * 1.4f, 0.5f)
             // وسط‌چینِ دقیق آیکون بر اساس اندازه‌ی واقعی آن
-            tp.reset(); tp.isAntiAlias = true; tp.textSize = rad * 0.9f; tp.color = Color.WHITE
+            tp.reset(); tp.isAntiAlias = true; tp.textSize = rad * 0.9f; tp.color = Color.WHITE; tp.textAlign = Paint.Align.CENTER
             val box = Rect(); tp.getTextBounds(icons[i], 0, icons[i].length, box)
-            c.drawText(icons[i], cx - box.exactCenterX(), cy - box.exactCenterY(), tp)
+            c.drawText(icons[i], cx, cy - box.exactCenterY(), tp)
             txt(c, labels[i], cx, r.bottom + rad * 0.45f, rad * 0.38f, Color.WHITE)
         }
         if (unread) { fresh(); p.color = 0xFFFF3D3D.toInt(); c.drawCircle(rHub[2].right - rHub[2].width() * 0.12f, rHub[2].top + rHub[2].width() * 0.12f, rHub[2].width() * 0.13f, p) }
@@ -327,6 +332,17 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             tp.color = Color.WHITE
             c.drawText(d.third, (px0 + px1) / 2, (py0 + py1) / 2 + size * 0.35f, tp)
             tp.clearShadowLayer()
+            val count = onlineCount
+            if (i == 2 && count != null) {
+                // چراغ سبز روی چراغ قرمزِ تصویر کارت
+                val dx = r.left + r.width() * 0.842f; val dy = r.top + r.height() * 0.102f
+                fresh(); p.color = 0xFF00E676.toInt(); p.setShadowLayer(r.width() * 0.08f, 0f, 0f, 0xFF00E676.toInt())
+                c.drawCircle(dx, dy, r.width() * 0.074f, p)
+                fresh(); p.color = 0xCC04102B.toInt()
+                rect.set(r.centerX() - r.width() * 0.34f, r.top + r.height() * 0.58f, r.centerX() + r.width() * 0.34f, r.top + r.height() * 0.66f)
+                c.drawRoundRect(rect, r.width() * 0.08f, r.width() * 0.08f, p)
+                txt(c, "${fa(count.toString())} نفر آنلاین", r.centerX(), rect.centerY(), rect.height() * 0.62f, 0xFF69F0AE.toInt())
+            }
             c.restore()
         }
     }

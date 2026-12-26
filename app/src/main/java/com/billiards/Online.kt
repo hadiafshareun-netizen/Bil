@@ -34,6 +34,13 @@ object Online {
         })
     }
 
+    /** حضور را اعلام می‌کند؛ نتیجه تعداد آنلاین‌هاست و null یعنی وصل نیست */
+    fun presence(p: SharedPreferences, cb: (Int?) -> Unit) {
+        val guest = p.getString("guest", null)
+            ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("guest", it).apply() }
+        call("/online?guest=$guest", null, null) { j, _ -> cb(j?.optInt("count")) }
+    }
+
     fun sync(p: SharedPreferences, token: String, cb: (Int) -> Unit) {
         val o = JSONObject().put("wallet", Profile.wallet(p)).put("xp", p.getInt("xp", 0)).put("nick", Profile.name(p))
         call("/sync", token, o) { _, code -> cb(code) }

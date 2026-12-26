@@ -67,8 +67,23 @@ class MainActivity : Activity() {
         }
     }
 
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private val beat = object : Runnable {
+        override fun run() {
+            Online.presence(getSharedPreferences("b", MODE_PRIVATE)) { if (::home.isInitialized) home.onlineCount = it }
+            ticker.postDelayed(this, 60_000)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        ticker.removeCallbacks(beat)
+    }
+
     override fun onResume() {
         super.onResume()
+        ticker.removeCallbacks(beat)
+        ticker.post(beat)
         Online.call("/news", null, null) { j, _ ->
             val newest = j?.optJSONArray("news")?.optJSONObject(0)?.optLong("t") ?: return@call
             if (::home.isInitialized) home.unread = newest > getSharedPreferences("b", MODE_PRIVATE).getLong("newsSeen", 0)

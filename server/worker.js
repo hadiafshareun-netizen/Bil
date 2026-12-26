@@ -3,7 +3,7 @@ export default {
   fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/admin', '/admin/post'].includes(p);
+    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -18,11 +18,11 @@ const PAGE = `<!doctype html><meta charset=utf-8><meta name=viewport content="wi
 <textarea id=x rows=5 style=width:100% maxlength=500></textarea><p><button onclick="send(x.value)">ثبت</button> <button onclick="send('')">پاک کردن این بخش</button></p><p id=m></p>
 <script>async function send(v){const r=await fetch('/admin/post',{method:'POST',headers:{Authorization:'Bearer '+k.value},body:JSON.stringify({type:t.value,text:v})});m.textContent=r.ok?'انجام شد':'خطا '+r.status}</script>`;
 export class Hub {
-  constructor(state, env) { this.env = env; this.state = state; this.hits = new Map(); this.rate = new WeakMap(); }
+  constructor(state, env) { this.env = env; this.state = state; this.hits = new Map(); this.seen = new Map(); this.rate = new WeakMap(); }
   limit(ip, now) {
     if (this.hits.size > 5000) this.hits.clear();
     const list = (this.hits.get(ip) || []).filter(t => now - t < 60000);
-    if (list.length >= 30) return false;
+    if (list.length >= 90) return false;
     this.hits.set(ip, [...list, now]);
     return true;
   }
@@ -80,12 +80,22 @@ export class Hub {
     const guest = await this.state.storage.get('c:' + code), u = guest && await this.state.storage.get('p:' + guest);
     return u ? Response.json({ code, name: u.name, wins: u.all }) : new Response('none', { status: 404 });
   }
+  // حاضر = در ۱۵۰ ثانیه‌ی اخیر خبر داده، یا الان در بازی/صف است
+  online(guest) {
+    const now = Date.now();
+    if (/^[0-9a-f-]{36}$/.test(guest)) this.seen.set(guest, now);
+    for (const [g, t] of this.seen) if (now - t > 150000) this.seen.delete(g);
+    const all = new Set(this.seen.keys());
+    for (const s of this.state.getWebSockets()) if (s.readyState === 1) all.add(s.deserializeAttachment().guest);
+    return Response.json({ count: all.size });
+  }
   fetch(req) {
     const url = new URL(req.url), now = Date.now();
     const ip = req.headers.get('CF-Connecting-IP') || '?';
     if (url.pathname === '/admin') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     if (!this.limit(ip, now)) return new Response('Too many', { status: 429 });
     if (url.pathname === '/board') return this.board(url.searchParams.get('period'), url.searchParams.get('guest'));
+    if (url.pathname === '/online') return this.online(url.searchParams.get('guest') || '');
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news();
