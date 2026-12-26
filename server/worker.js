@@ -39,17 +39,36 @@ export class Hub {
     const challenges = c.challenges.filter(x => x.end > now).map(x => ({ title: x.title, goal: x.goal, reward: x.reward, have: Math.min(x.goal, u.ch?.[x.id] || 0), left: Math.ceil((x.end - now) / 36e5) }));
     const today = u.claim === day(now), streak = today || u.claim === day(now) - 1 ? u.streak || 0 : 0;
     const attend = c.attend.on ? { rewards: c.attend.rewards, done: today ? (streak - 1) % 7 + 1 : streak % 7, today } : null;
-    return Response.json({ challenges, attend, news: d.news.filter(n => n.t <= now), week: d.week, month: d.month, weekLeft: left(weekKey), monthLeft: left(monthKey) });
+    const races = c.races.filter(r => !r.paid).map(r => ({ title: r.title, prizes: r.prizes, have: u.ev?.[r.id] || 0, left: Math.max(0, Math.ceil((r.end - now) / 36e5)) }));
+    return Response.json({ races, challenges, attend, news: d.news.filter(n => n.t <= now), week: d.week, month: d.month, weekLeft: left(weekKey), monthLeft: left(monthKey) });
   }
   admin(req) {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { return { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], templates: [], ...(await this.state.storage.get('cfg')) }; }
+  async cfg() { return { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], ...(await this.state.storage.get('cfg')) }; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
   }
+  // پایان رویداد رقابتی: سه نفر اول خودکار جایزه می‌گیرند
+  async settle() {
+    const c = await this.cfg(), now = Date.now(), db = this.state.storage;
+    for (const r of c.races) {
+      if (r.paid || r.end > now) continue;
+      r.paid = true; await db.put('cfg', c);
+      const top = [...(await db.list({ prefix: 'p:' }))].filter(([, u]) => !banned(u) && !u.flag && u.ev?.[r.id]).sort((a, b) => b[1].ev[r.id] - a[1].ev[r.id]).slice(0, 3);
+      for (const [i, [id, u]] of top.entries()) { u.gift = (u.gift || 0) + r.prizes[i]; await db.put(id, u); }
+      r.winners = top.map(([, u], i) => (i + 1) + '. ' + u.name + ' (' + r.prizes[i] + ' سکه)').join('، ') || 'بدون برنده';
+      await db.put('cfg', c);
+      const d = (await db.get('news')) || { news: [], week: '', month: '' };
+      d.news = [{ t: now, text: '🏁 ' + r.title + ' تمام شد: ' + r.winners }, ...d.news].slice(0, 20);
+      await db.put('news', d);
+    }
+    const next = c.races.filter(r => !r.paid).map(r => r.end);
+    if (next.length) await db.setAlarm(Math.min(...next));
+  }
+  alarm() { return this.settle(); }
   async players(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const db = this.state.storage, all = [...(await db.list({ prefix: 'p:' })).entries()];
@@ -58,14 +77,23 @@ export class Hub {
     const rooms = {}; for (const a of socks) { const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
     const st = await db.list({ prefix: 'st:' }), days = Array.from({ length: 365 }, (_, i) => st.get('st:' + (day(Date.now()) - 364 + i)) || { games: 0, active: 0, born: 0 });
     return Response.json({ online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
-      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
+      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const { code, action, value } = await req.json(), db = this.state.storage, now = Date.now();
     const num = Math.min(1e6, Math.max(0, Math.floor(Number(value) || 0)));
     const log = async () => db.put('log', [{ t: now, action, code: code || '', value: String(value?.title ?? value ?? '').slice(0, 60) }, ...((await db.get('log')) || [])].slice(0, 100));
-    if (action === 'newsedit' || action === 'newsdel') {
+    if (['rsave', 'rdel', 'rend'].includes(action)) {
+      const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0))), old = c.races.find(x => x.id === code);
+      if (action === 'rdel') c.races = c.races.filter(x => x.id !== code);
+      else if (action === 'rend') { if (old) old.end = now; }
+      else {
+        const item = { title: String(value?.title || '').slice(0, 80), prizes: [int(value?.p1), int(value?.p2), int(value?.p3)], end: now + Math.min(365, Math.max(1, int(value?.days))) * 864e5 };
+        if (old && !old.paid) Object.assign(old, item); else c.races = [{ id: crypto.randomUUID(), ...item }, ...c.races].slice(0, 20);
+      }
+      await db.put('cfg', c); await this.settle();
+    } else if (action === 'newsedit' || action === 'newsdel') {
       const d = (await db.get('news')) || { news: [] };
       d.news = action === 'newsdel' ? d.news.filter(n => n.t !== Number(code)) : d.news.map(n => n.t === Number(code) ? { ...n, text: String(value).slice(0, 500) } : n);
       await db.put('news', d);
@@ -108,6 +136,7 @@ export class Hub {
       const guest = await db.get('c:' + code), u = guest && await db.get('p:' + guest);
       if (!u) return new Response('none', { status: 404 });
       if (action === 'gift') u.gift = Math.min(1e6, (u.gift || 0) + num);
+      else if (action === 'take') u.take = Math.min(1e6, (u.take || 0) + num);
       else if (action === 'ban') { u.ban = value !== false; u.until = num ? now + num * 36e5 : 0; }
       else if (action === 'wins') { u.all = num; delete u.week; delete u.month; }
       else if (action === 'note') u.note = String(value).slice(0, 300);
@@ -120,13 +149,14 @@ export class Hub {
     return Response.json({ ok: true });
   }
   // حضور + ثبت بازیکن + تحویل هدیه‌ی مدیر
-  async beat(guest, name) {
+  async beat(guest, name, coins, level) {
     let gift = 0;
     if (/^[0-9a-f-]{36}$/.test(guest)) {
       const db = this.state.storage;
       let u = await db.get('p:' + guest);
       if (name && (!u || !u.code || u.name !== name.slice(0, 30))) { await this.me(guest, name); u = await db.get('p:' + guest); }
       if (u) {
+        let changed = false;
         const now = Date.now(), old = u.seen || 0, first = day(old) !== day(now);
         if (first) await this.stat('active');
         let claimed = false;
@@ -140,7 +170,13 @@ export class Hub {
           }
         }
         if (u.gift) { gift = u.gift; u.gift = 0; }
-        if (claimed || gift || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
+        // نسخه‌ی جدید بازی سکه و سطح را گزارش می‌دهد؛ کسر سکه فقط برای همین نسخه
+        if (coins !== null) {
+          const n = Math.max(0, Math.floor(Number(coins) || 0));
+          if (u.take) { gift -= u.take; u.take = 0; changed = true; }
+          if (u.coins !== n) { u.coins = n; u.level = Math.floor(Number(level) || 1); changed = true; }
+        }
+        if (changed || claimed || gift || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
       }
     }
     const { count } = await this.online(guest).json();
@@ -165,6 +201,9 @@ export class Hub {
     const h = Math.floor(now / 36e5); u.hour = { k: h, n: u.hour?.k === h ? u.hour.n + 1 : 1 };
     if (u.hour.n > 12) u.flag = true;
     await this.stat('games');
+    const ev = {};
+    for (const r of (await this.cfg()).races) if (!r.paid && now < r.end) ev[r.id] = (u.ev?.[r.id] || 0) + 1;
+    u.ev = { ...u.ev, ...ev };
     const done = {};
     for (const c of (await this.cfg()).challenges) {
       if (now > c.end) continue;
@@ -215,8 +254,9 @@ export class Hub {
     const ip = req.headers.get('CF-Connecting-IP') || '?';
     if (url.pathname === '/admin') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'cache-control': 'no-store' } });
     if (!this.limit(ip, now)) return new Response('Too many', { status: 429 });
+    await this.settle();
     if (url.pathname === '/board') return this.board(url.searchParams.get('period'), url.searchParams.get('guest'));
-    if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '');
+    if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '', url.searchParams.get('coins'), url.searchParams.get('level'));
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news(url.searchParams.get('guest') || '');

@@ -39,9 +39,9 @@ object Online {
         val guest = p.getString("guest", null)
             ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("guest", it).apply() }
         val name = android.net.Uri.encode(Profile.name(p))
-        call("/online?guest=$guest&name=$name", null, null) { j, _ ->
+        call("/online?guest=$guest&name=$name&coins=${Profile.wallet(p)}&level=${Profile.info(p).level}", null, null) { j, _ ->
             val gift = j?.optInt("gift") ?: 0
-            if (gift > 0) p.edit().putInt("wallet", Profile.wallet(p) + gift).apply()
+            if (gift != 0) p.edit().putInt("wallet", maxOf(0, Profile.wallet(p) + gift)).apply()
             cb(j?.optInt("count"))
         }
     }
