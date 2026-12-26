@@ -11,8 +11,8 @@ android {
         applicationId = "com.billiards.game"
         minSdk = 26
         targetSdk = 34
-        versionCode = 29
-        versionName = "1.16.1"
+        versionCode = 30
+        versionName = "1.17.0"
     }
 
     // کلید ثابت: باعث می‌شود نسخه‌های جدید روی نسخه قبلی نصب شوند (بدون حذف برنامه)

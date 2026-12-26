@@ -34,6 +34,7 @@
         <activity android:name=".StoreActivity" android:screenOrientation="portrait" />
         <activity android:name=".ProfileActivity" android:screenOrientation="portrait" />
         <activity android:name=".SettingsActivity" android:screenOrientation="portrait" />
+        <activity android:name=".HubActivity" android:screenOrientation="portrait" />
         <activity android:name=".OnlineActivity" android:screenOrientation="portrait" />
         <activity android:name=".GameActivity" android:screenOrientation="sensorLandscape" />
     </application>

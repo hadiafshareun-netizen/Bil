@@ -39,6 +39,9 @@ class MainActivity : Activity() {
             override fun onBluetooth() {
                 settingsDialog("تنظیمات بازی بلوتوثی", false) { Ui.go(this@MainActivity, Intent(this@MainActivity, ConnectActivity::class.java)) }
             }
+            override fun onHub(tab: String) {
+                Ui.go(this@MainActivity, Intent(this@MainActivity, HubActivity::class.java).putExtra("tab", tab))
+            }
             override fun onOnline() {
                 settingsDialog("تنظیمات بازی آنلاین", false) { Ui.go(this@MainActivity, Intent(this@MainActivity, OnlineActivity::class.java)) }
             }
@@ -66,6 +69,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Online.call("/news", null, null) { j, _ ->
+            val newest = j?.optJSONArray("news")?.optJSONObject(0)?.optLong("t") ?: return@call
+            if (::home.isInitialized) home.unread = newest > getSharedPreferences("b", MODE_PRIVATE).getLong("newsSeen", 0)
+        }
         getSharedPreferences("b", MODE_PRIVATE).let { p -> p.getString("token", null)?.let { Online.sync(p, it) { } } }
         if (::home.isInitialized) home.invalidate()
     }

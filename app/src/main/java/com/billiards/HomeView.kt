@@ -18,6 +18,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         fun onBluetooth()
         fun onSoon(what: String)
         fun onOnline()
+        fun onHub(tab: String)
         fun onProfile()
         fun onStore()
         fun onInventory()
@@ -42,6 +43,9 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
     private val bp = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    var unread = false
+    private val hubKeys = arrayOf("rank", "events", "news")
+    private val rHub = Array(3) { RectF() }
     private val src = Rect()
     private val rTop = RectF()
     private val rTitle = RectF()
@@ -107,7 +111,13 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         val ty = max(cardsTop - tableH * 0.93f, rLogo.bottom - tableH * 0.12f)
         rTable.set((w - tableW) / 2, ty, (w + tableW) / 2, ty + tableH)
 
+        val d = w * 0.155f
+        val top = rLogo.top + rLogo.height() * 0.08f
+        rHub[0].set(w * 0.06f, top, w * 0.06f + d, top + d)
+        rHub[1].set(w * 0.06f, top + d * 1.4f, w * 0.06f + d, top + d * 2.4f)
+        rHub[2].set(w * 0.94f - d, top, w * 0.94f, top + d)
         zones.clear()
+        for (i in 0..2) zones[hubKeys[i]] = rHub[i]
         val bw = rTop.width(); val bh = rTop.height()
         zones["profile"] = RectF(rTop.left + bw * 0.06f, rTop.top, rTop.left + bw * 0.535f, rTop.bottom)
         zones["coins"] = RectF(rTop.left + bw * 0.56f, rTop.top, rTop.left + bw * 0.84f, rTop.bottom)
@@ -149,6 +159,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         img(c, topbar, rTop, 0, t)
         drawTopBar(c, t)
         drawCards(c, t)
+        drawHub(c, t)
         img(c, navbar, rNav, 5, t)
         drawNav(c, t)
         pressed?.let { k ->
@@ -267,6 +278,24 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
     }
 
     // ------------------------------------------------------------------ کارت‌ها
+    private fun drawHub(c: Canvas, t: Float) {
+        val icons = arrayOf("🏆", "📅", "🔔")
+        val labels = arrayOf("رتبه‌بندی", "رویدادها", "اعلان‌ها")
+        for (i in 0..2) {
+            val r = rHub[i]
+            val cx = r.centerX(); val cy = r.centerY(); val rad = r.width() / 2
+            fresh(); p.shader = RadialGradient(cx, cy - rad * 0.4f, rad * 1.5f, 0xFF25347A.toInt(), 0xFF080C26.toInt(), Shader.TileMode.CLAMP)
+            c.drawCircle(cx, cy, rad, p)
+            fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = rad * 0.11f
+            p.shader = LinearGradient(r.left, r.top, r.right, r.bottom, 0xFF40C4FF.toInt(), 0xFFB04CFF.toInt(), Shader.TileMode.CLAMP)
+            c.drawCircle(cx, cy, rad, p)
+            glowAround(c, r, t, 0xFF29B6F6.toInt(), i * 1.4f, 0.5f)
+            txt(c, icons[i], cx, cy + rad * 0.34f, rad * 0.95f, Color.WHITE)
+            txt(c, labels[i], cx, r.bottom + rad * 0.45f, rad * 0.38f, Color.WHITE)
+        }
+        if (unread) { fresh(); p.color = 0xFFFF3D3D.toInt(); c.drawCircle(rHub[2].right - rHub[2].width() * 0.12f, rHub[2].top + rHub[2].width() * 0.12f, rHub[2].width() * 0.13f, p) }
+    }
+
     private fun drawCards(c: Canvas, t: Float) {
         val defs = listOf(Triple(rCardR, cardR, "ربات"), Triple(rCardB, cardB, "بلوتوث"), Triple(rCardO, cardO, "آنلاین"))
         val cols = intArrayOf(0xFFFFA726.toInt(), 0xFFB388FF.toInt(), 0xFF29B6F6.toInt())
@@ -339,6 +368,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             "nav1" -> cb.onStore()
             "nav2" -> cb.onSoon("دوستان")
             "online" -> cb.onOnline()
+            "rank", "events", "news" -> cb.onHub(k)
             "bt" -> cb.onBluetooth()
             "robot" -> cb.onRobot(prefs.getInt("level", 1))
         }

@@ -60,6 +60,7 @@ class GameActivity : Activity() {
         val fee = intent.getIntExtra("fee", 0)
         var settled = false
         v.onOver = { winner ->
+            if (fee > 0 && winner != -1) BtLink.send("RESULT|" + if (winner == local) 1 else 0)
             val before = Profile.wallet(prefs)
             Profile.addResult(prefs, winner == local, winner == -1)
             if (fee > 0) {
