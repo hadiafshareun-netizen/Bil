@@ -9,6 +9,7 @@ export default {
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
 };
+const banned = u => !!u?.ban && (!u.until || u.until > Date.now());
 const TYPES = new Set(['LV','PIC','NAME','CFG','AIM','AIMOFF','PLACE','CHAT','CALL','SHOT','STATE']);
 const fa = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', timeZone: 'Asia/Tehran' });
 const day = t => Math.floor((t + 126e5) / 864e5);        // روز به وقت تهران
@@ -34,28 +35,54 @@ export class Hub {
   async news() {
     const now = Date.now(), left = key => { let n = 1; while (n < 32 && key(now + n * 864e5) === key(now)) n++; return n; };
     const d = (await this.state.storage.get('news')) || { news: [], week: '', month: '' };
-    return Response.json({ ...d, weekLeft: left(weekKey), monthLeft: left(monthKey) });
+    return Response.json({ ...d, news: d.news.filter(n => n.t <= now), weekLeft: left(weekKey), monthLeft: left(monthKey) });
   }
   admin(req) {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
+  async cfg() { return (await this.state.storage.get('cfg')) || { maint: false, words: [] }; }
+  async stat(field) {
+    const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
+    d[field]++; await this.state.storage.put(k, d);
+  }
   async players(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
-    const all = [...(await this.state.storage.list({ prefix: 'p:' })).values()];
-    const online = (await this.online('').json()).count;
-    return Response.json({ online, players: all.filter(u => u.code).map(u => ({ name: u.name || '', code: u.code, wins: u.all, ban: !!u.ban, gift: u.gift || 0 })).sort((a, b) => b.wins - a.wins) });
+    const db = this.state.storage, all = [...(await db.list({ prefix: 'p:' })).entries()];
+    await this.online('').json();
+    const socks = this.state.getWebSockets().map(s => s.deserializeAttachment()), on = new Set([...this.seen.keys(), ...socks.map(a => a.guest)]);
+    const rooms = {}; for (const a of socks) { const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
+    const days = []; for (let i = 13; i >= 0; i--) days.push((await db.get('st:' + (day(Date.now()) - i))) || { games: 0, active: 0, born: 0 });
+    return Response.json({ online: on.size, rooms, days, cfg: await this.cfg(), log: (await db.get('log')) || [],
+      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ name: u.name || '', code: u.code, wins: u.all, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
-    const { code, action, value } = await req.json(), db = this.state.storage;
-    const guest = await db.get('c:' + code), u = guest && await db.get('p:' + guest);
-    if (!u) return new Response('none', { status: 404 });
-    if (action === 'gift') u.gift = Math.min(1e6, (u.gift || 0) + Math.max(0, Math.floor(Number(value) || 0)));
-    else if (action === 'ban') u.ban = !!value;
-    else if (action === 'reset') { u.all = 0; delete u.week; delete u.month; }
-    await db.put('p:' + guest, u);
-    if (u.ban) for (const s of this.state.getWebSockets()) if (s.deserializeAttachment().guest === guest) s.close(4003, 'ban');
+    const { code, action, value } = await req.json(), db = this.state.storage, now = Date.now();
+    const num = Math.min(1e6, Math.max(0, Math.floor(Number(value) || 0)));
+    const log = async () => db.put('log', [{ t: now, action, code: code || '', value: String(value ?? '').slice(0, 60) }, ...((await db.get('log')) || [])].slice(0, 100));
+    if (action === 'maint' || action === 'words') {
+      const c = await this.cfg();
+      if (action === 'maint') c.maint = !!value; else c.words = String(value).split(/[,،\n]/).map(w => w.trim().toLowerCase()).filter(Boolean).slice(0, 200);
+      await db.put('cfg', c);
+    } else if (action === 'giftall') {
+      for (const [id, u] of await db.list({ prefix: 'p:' })) {
+        if (banned(u) || (code === 'week' && !(now - u.seen < 6048e5))) continue;
+        u.gift = Math.min(1e6, (u.gift || 0) + num); await db.put(id, u);
+      }
+    } else {
+      const guest = await db.get('c:' + code), u = guest && await db.get('p:' + guest);
+      if (!u) return new Response('none', { status: 404 });
+      if (action === 'gift') u.gift = Math.min(1e6, (u.gift || 0) + num);
+      else if (action === 'ban') { u.ban = value !== false; u.until = num ? now + num * 36e5 : 0; }
+      else if (action === 'wins') { u.all = num; delete u.week; delete u.month; }
+      else if (action === 'note') u.note = String(value).slice(0, 300);
+      else if (action === 'name') u.name = u.lock = String(value).slice(0, 30);
+      else if (action === 'clear') u.flag = false;
+      await db.put('p:' + guest, u);
+      if (banned(u) || action === 'kick') for (const s of this.state.getWebSockets()) if (s.deserializeAttachment().guest === guest) s.close(4003, 'admin');
+    }
+    await log();
     return Response.json({ ok: true });
   }
   // حضور + ثبت بازیکن + تحویل هدیه‌ی مدیر
@@ -65,23 +92,35 @@ export class Hub {
       const db = this.state.storage;
       let u = await db.get('p:' + guest);
       if (name && (!u || !u.code || u.name !== name.slice(0, 30))) { await this.me(guest, name); u = await db.get('p:' + guest); }
-      if (u?.gift) { gift = u.gift; u.gift = 0; await db.put('p:' + guest, u); }
+      if (u) {
+        const now = Date.now(), old = u.seen || 0, first = day(old) !== day(now);
+        if (first) await this.stat('active');
+        if (u.gift) { gift = u.gift; u.gift = 0; }
+        if (gift || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
+      }
     }
     const { count } = await this.online(guest).json();
     return Response.json({ count, gift });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
-    const { type, text } = await req.json(), v = String(text || '').slice(0, 500);
+    const { type, text, delay } = await req.json(), v = String(text || '').slice(0, 500);
     const d = (await this.state.storage.get('news')) || { news: [], week: '', month: '' };
     if (type === 'week' || type === 'month') d[type] = v;
-    else d.news = v ? [{ t: Date.now(), text: v }, ...d.news].slice(0, 20) : [];
+    else d.news = v ? [{ t: Date.now() + Math.min(720, Math.max(0, Number(delay) || 0)) * 36e5, text: v }, ...d.news].slice(0, 20) : [];
     await this.state.storage.put('news', d);
     return Response.json({ ok: true });
   }
+  async clean(name) {
+    const n = String(name).toLowerCase();
+    return (await this.cfg()).words.some(w => n.includes(w)) ? 'بازیکن' : String(name).slice(0, 30);
+  }
   async win(sub, name) {
     const now = Date.now(), u = (await this.state.storage.get('p:' + sub)) || { all: 0 };
-    u.name = name; u.all++;
+    u.name = u.lock || await this.clean(name); u.all++;
+    const h = Math.floor(now / 36e5); u.hour = { k: h, n: u.hour?.k === h ? u.hour.n + 1 : 1 };
+    if (u.hour.n > 12) u.flag = true;
+    await this.stat('games');
     for (const [f, k] of [['week', weekKey(now)], ['month', monthKey(now)]]) u[f] = { k, n: u[f]?.k === k ? u[f].n + 1 : 1 };
     await this.state.storage.put('p:' + sub, u);
   }
@@ -98,11 +137,12 @@ export class Hub {
   async me(guest, name) {
     if (!/^[0-9a-f-]{36}$/.test(guest)) return new Response('Bad request', { status: 400 });
     const db = this.state.storage, u = (await db.get('p:' + guest)) || { all: 0 };
+    if (!u.born && !u.code) { u.born = Date.now(); await this.stat('born'); }
     while (!u.code) {
       const c = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
       if (!(await db.get('c:' + c))) { u.code = c; await db.put('c:' + c, guest); }
     }
-    u.name = String(name || u.name || 'بازیکن').slice(0, 30);
+    u.name = u.lock || await this.clean(name || u.name || 'بازیکن');
     await db.put('p:' + guest, u);
     return Response.json({ code: u.code });
   }
@@ -135,7 +175,8 @@ export class Hub {
     const guest = url.searchParams.get('guest') || '', room = url.searchParams.get('room') || '';
     if (!/^[0-9a-f-]{36}$/.test(guest) || !/^(250|500|1000)(-\d{1,6})?$/.test(room))
       return new Response('Bad request', { status: 400 });
-    if ((await this.state.storage.get('p:' + guest))?.ban) return new Response('banned', { status: 403 });
+    if ((await this.cfg()).maint) return new Response('maintenance', { status: 503 });
+    if (banned(await this.state.storage.get('p:' + guest))) return new Response('banned', { status: 403 });
     // هر بازیکن فقط یک اتصال دارد
     for (const w of this.state.getWebSockets()) if (w.deserializeAttachment().guest === guest) w.close(4001, 'replaced');
     const [client, ws] = Object.values(new WebSocketPair());
