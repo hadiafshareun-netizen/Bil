@@ -47,7 +47,7 @@ object Invite {
         box.addView(text(a, "دوستت کد را وارد کند: او ${j.optInt("reward")} و تو ${j.optInt("inviter")} سکه می‌گیرید\nدعوت‌های تو: ${j.optInt("count")} از ${j.optInt("max")}"))
         val share = Glass.button(a, "📤 فرستادن کد", Glass.BTN_GREEN, 14f)
         share.setOnClickListener {
-            val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "بیا بیلیارد بازی کنیم! کد دعوت من: $mine")
+            val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "بیا بیلیارد بازی کنیم! کد دعوت من: $mine\nدانلود بازی از بازار:\n${Update.link(a)}")
             a.startActivity(Intent.createChooser(i, "ارسال کد دعوت"))
         }
         box.addView(share)

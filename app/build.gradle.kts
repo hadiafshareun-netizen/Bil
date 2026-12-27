@@ -6,13 +6,14 @@ plugins {
 android {
     namespace = "com.billiards"
     compileSdk = 34
+    buildFeatures { aidl = true }
 
     defaultConfig {
         applicationId = "com.billiards.game"
         minSdk = 26
         targetSdk = 34
-        versionCode = 55
-        versionName = "1.38.0"
+        versionCode = 57
+        versionName = "1.40.0"
     }
 
     // کلید ثابت: باعث می‌شود نسخه‌های جدید روی نسخه قبلی نصب شوند (بدون حذف برنامه)

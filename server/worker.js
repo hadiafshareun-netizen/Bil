@@ -133,10 +133,27 @@ export class Hub {
     if (!pack && !isItem(sku)) return new Response('unknown', { status: 404 });
     let a = await db.get('iap:' + p.purchaseToken);
     if (!a) {
+      const state = await this.bazaar(sku, p.purchaseToken);
+      // retry: بازار در دسترس نیست؛ خرید رد نمی‌شود و بعداً دوباره بررسی می‌شود
+      if (state === 'retry') return new Response('retry', { status: 503 });
+      if (state === 'bad') return new Response('denied', { status: 402 });
       a = { guest, sku, coins: pack ? pack.coins : store.bonus, t: Date.now(), price: pack?.price ?? store.items[sku]?.price ?? store.price };
       await db.put('iap:' + p.purchaseToken, a);
     }
     return Response.json({ coins: a.guest === guest ? a.coins : 0 });
+  }
+  // استعلام از خود بازار؛ کلید فقط در Secretهای سرور است
+  async bazaar(sku, token) {
+    const secret = this.env.BAZAAR_API_SECRET;
+    if (!secret) return 'ok'; // هنوز تنظیم نشده: فقط بررسی امضا
+    try {
+      const url = 'https://pardakht.cafebazaar.ir/devapi/v2/api/validate/' + PKG + '/inapp/' + encodeURIComponent(sku) + '/purchases/' + encodeURIComponent(token) + '/';
+      const res = await fetch(url, { headers: { 'CAFEBAZAAR-PISHKHAN-API-SECRET': secret }, signal: AbortSignal.timeout(8000) });
+      if (res.status === 404) return 'bad';
+      if (!res.ok) { console.log('bazaar', res.status); return 'retry'; }
+      const { purchaseState } = await res.json();
+      return purchaseState === 0 ? 'ok' : purchaseState === undefined ? 'retry' : 'bad';
+    } catch { return 'retry'; }
   }
   // توکن «تخفیف پویا»ی بازار: قیمت پنل (ریال) با امضای HS256
   async price(sku) {

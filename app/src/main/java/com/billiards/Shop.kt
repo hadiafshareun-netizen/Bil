@@ -95,15 +95,15 @@ class Shop(private val act: ComponentActivity, private val p: SharedPreferences,
         val sku = info.productId
         val item = sku.startsWith("tbl") || sku.startsWith("cue")
         val mark = info.purchaseToken.hashCode().toString(16)
-        // میز و چوب بلافاصله باز می‌شود؛ سکه‌ی هدیه پس از تأیید سرور
-        if (item && !p.getBoolean("own_$sku", false)) { p.edit().putBoolean("own_$sku", true).apply(); changed() }
+        // میز، چوب و سکه فقط پس از تأیید سرور داده می‌شود
         fun consume() {
             if (!item) payment?.consumeProduct(info.purchaseToken) { consumeSucceed { }; consumeFailed { } }
         }
-        if (mark in paid()) return consume()
+        if (mark in paid() && (!item || p.getBoolean("own_$sku", false))) return consume()
         val body = JSONObject().put("guest", p.getString("guest", "")).put("json", info.originalJson).put("sig", info.dataSignature)
-        Online.call("/iap", null, body) { j, _ ->
-            if (j == null) return@call toast("خرید ثبت شد؛ سکه پس از اتصال به سرور واریز می‌شود (فروشگاه را دوباره باز کن)")
+        Online.call("/iap", null, body) { j, status ->
+            if (j == null) return@call toast(if (status == 402 || status == 401) "این خرید تأیید نشد" else "خرید ثبت شد؛ پس از تأیید سرور تحویل می‌شود (فروشگاه را دوباره باز کن)")
+            if (item) p.edit().putBoolean("own_$sku", true).apply()
             if (mark !in paid()) {
                 val coins = j.optInt("coins")
                 p.edit().putInt("wallet", Profile.wallet(p) + coins).putString("paid", (paid() + mark).takeLast(300).joinToString(",")).commit()
