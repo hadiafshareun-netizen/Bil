@@ -67,6 +67,7 @@ class GameActivity : Activity() {
             Toast.makeText(this, "🏆 $text", Toast.LENGTH_LONG).show()
         }
         v.onOver = { winner ->
+            if (fee > 0) Profile.clearPending(prefs)
             if (fee > 0 && winner != -1) BtLink.send("RESULT|" + if (winner == local) 1 else 0)
             val before = Profile.wallet(prefs)
             Profile.addResult(prefs, winner == local, winner == -1)
@@ -80,7 +81,11 @@ class GameActivity : Activity() {
         setContentView(v)
         if (mode == 1) {
             BtLink.onClosed = {
-                if (fee > 0 && !settled && Online.opponentLeft) {
+                if (fee > 0 && !settled && !Online.bothShot) {
+                    settled = true
+                    Profile.refundPending(prefs)
+                    Toast.makeText(this, "بازی شروع نشده بود؛ سکه و جامی حساب نشد", Toast.LENGTH_LONG).show()
+                } else if (fee > 0 && !settled && Online.opponentLeft) {
                     settled = true
                     prefs.edit().putInt("wallet", Profile.wallet(prefs) + fee * 9 / 5).apply()
                     cupResult(true, false)
@@ -106,6 +111,9 @@ class GameActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (mode == 1) BtLink.close()
+        if (mode == 1) {
+            BtLink.close()
+            if (!Online.bothShot) Profile.refundPending(getSharedPreferences("b", MODE_PRIVATE))
+        }
     }
 }

@@ -89,6 +89,7 @@ for(const [n,v] of [['آنلاین',D.online],['بازیکنان',P.length],['ف
 s0.append(g);
 const seg=el('div','','c');for(const [v,n] of [[7,'هفتگی'],[30,'ماهانه'],[365,'سالانه']]){const b=el('button',n,v===range?'ok':'');b.onclick=()=>{range=v;dash()};seg.append(b)}s0.append(seg);
 for(const [k,n] of [['games','بازی‌ها'],['active','بازدید روزانه'],['born','ثبت‌نام']]){let a=D.days.slice(-range).map(d=>d[k]);if(range===365)a=Array.from({length:12},(_,i)=>D.days.slice(5+i*30,35+i*30).reduce((x,d)=>x+d[k],0));
+if(localStorage.ln){const c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0),'c');c.append(line(a));s0.append(c);continue}
 const c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0),'c'),b=el('div','','bars'),max=Math.max(1,...a);for(const v of a){const i=el('i','');i.style.height=v/max*100+'%';i.onclick=()=>toast(n+': '+v);b.append(i)}c.append(b,el('small','بیشینه: '+max+(range===365?' • هر ستون ۳۰ روز':'')));s0.append(c)}
 const r=el('div','میزهای زنده','c');for(const fee of D.cfg.fees){const x=D.rooms[fee]||{play:0,wait:0};r.append(el('div','ورودی '+fee+': '+x.play/2+' بازی، '+x.wait+' منتظر'))}
 const b=el('button','تازه‌سازی');b.onclick=load;s0.append(r,b)}
@@ -110,6 +111,7 @@ if(came)d.append(el('div','🎁 با دعوتِ '+came.by+' آمده'));if(broug
 if(p.email)d.append(el('div','✉️ '+p.email));d.append(el('div','کد '+p.code+' • آخرین بازدید: '+when(p.seen)));
 if(p.gift)d.append(el('div','هدیه در انتظار: '+p.gift));if(p.until&&p.ban)d.append(el('div','مسدود تا '+when(p.until)));if(p.note)d.append(el('div','📝 '+p.note));
 const btn=(t,fn,cls)=>{const b=el('button',t,cls);b.onclick=fn;d.append(b)},ask=async(a,m,v)=>{const x=await ui(m,v??'');if(x!==null&&x.trim())act(p.code,a,x.trim())};
+btn('🗑 حذف کامل حساب',()=>confirm('حساب '+p.name+' برای همیشه حذف شود؟ برگشت ندارد.')&&act(p.code,'delete'),'no');
 btn('✉️ پیام خصوصی',()=>ask('msg','متن پیام برای '+p.name));
 btn('هدیه سکه',()=>ask('gift','چند سکه؟'),'ok');btn('🎁 هدیه میز/چوب',()=>pick(p),'ok');
 if(p.ban)btn('رفع مسدودی',()=>act(p.code,'ban',false),'ok');else btn('مسدود',async()=>{const h=await ui('چند ساعت؟ (۰ = دائمی، عدد انگلیسی)','24');if(h!==null&&/^[0-9]+$/.test(h))act(p.code,'ban',Number(h))},'no');
@@ -161,6 +163,14 @@ mine.textContent='';for(const t of D.cfg.templates)row(mine,t.title,t.kind==='ch
 if(localStorage.h)theme(Number(localStorage.h));
 
 
+function line(a){const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg'),max=Math.max(1,...a.filter(v=>v!=null));
+const tag=(t,o)=>{const e=document.createElementNS(N,t);for(const k in o)e.setAttribute(k,o[k]);s.append(e);return e};
+s.setAttribute('viewBox','0 0 300 110');s.style.cssText='width:100%;direction:ltr';
+const pt=a.map((v,i)=>v==null?null:[a.length>1?6+i*288/(a.length-1):150,100-v/max*90,v]).filter(Boolean);
+for(const y of [10,55,100])tag('line',{x1:0,x2:300,y1:y,y2:y,stroke:'#ffffff1f'});
+tag('polyline',{points:pt.map(q=>q[0]+','+q[1]).join(' '),fill:'none',stroke:'#ffd166','stroke-width':2.5,'stroke-linejoin':'round'});
+for(const q of pt)tag('circle',{cx:q[0],cy:q[1],r:pt.length>60?1.2:3,fill:'#fff'}).onclick=()=>toast(q[2].toLocaleString('fa-IR'));
+const w=document.createElement('div'),m=document.createElement('small');m.textContent='بیشینه: '+max.toLocaleString('fa-IR');w.append(s,m);return w}
 const baseDash=dash;
 dash=function(){baseDash();
 const box=(title)=>{const c=document.createElement('div');c.className='c';const b=document.createElement('b');b.textContent=title;c.append(b);s0.append(c);return c};
@@ -172,6 +182,13 @@ for(const x of top){const t=document.createElement('div');t.textContent=x.name+'
 const e=box('🧰 ابزار سریع');e.append(document.createElement('br'));
 btn(e,'کپی فهرست بازیکنان (CSV)',()=>{const csv='name,code,cups,wins\\n'+D.players.map(x=>['"'+String(x.name).replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"',x.code,x.cups||0,x.wins||0].join()).join('\\n');navigator.clipboard.writeText(csv).then(()=>toast('کپی شد'),()=>toast('کپی نشد',1))});
 btn(e,'تازه‌سازی',()=>load());
+btn(e,localStorage.ln?'📊 نمودار ستونی':'📈 نمودار خطی',()=>{localStorage.ln=localStorage.ln?'':'1';dash()});
+const reg=D.players.filter(x=>x.gm).length,idle=D.players.filter(x=>!x.played&&!x.wins&&!x.cups),u=box('👥 وضعیت ثبت‌نام');
+for(const l of ['با جیمیل: '+reg,'بدون ثبت‌نام: '+(D.players.length-reg),'بدون فعالیت (هیچ بازی آنلاین): '+idle.length]){const t=document.createElement('div');t.textContent=l;u.append(t)}
+const dt=document.createElement('details'),sm=document.createElement('summary');sm.textContent='فهرست بدون فعالیت';dt.append(sm);
+for(const x of idle.slice(0,200)){const t=document.createElement('div');t.textContent=x.name+' ('+x.code+')';dt.append(t)}u.append(dt);
+for(const [k,n] of [['coins','💰 کل سکه‌ها'],['avg','⚖️ میانگین سکه']]){const c=box(n+' (روزانه)');c.append(line(D.days.slice(-range).map(d=>d[k])))}
+s0.insertBefore(u,s0.children[1]||null);
 btn(e,'🎨 تغییر رنگ پنل',()=>{localStorage.t=(+(localStorage.t||0)+1)%3;document.body.dataset.t=localStorage.t});
 const d0=D.days[D.days.length-1]||{},d1=D.days[D.days.length-2]||{},rep=box('📋 گزارش امروز (نسبت به دیروز)');
 const lines=[['بازی','games'],['بازدید','active'],['ثبت‌نام','born']].map(([n,k])=>{const x=d0[k]||0,y=d1[k]||0;return n+': '+x+'  '+(x>y?'▲ '+(x-y):x<y?'▼ '+(y-x):'— بدون تغییر')});

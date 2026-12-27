@@ -58,6 +58,15 @@ object Profile {
         else -> 0
     }
 
+    fun clearPending(p: SharedPreferences) = p.edit().remove("pendFee").remove("pendRisk").apply()
+    /** بازیِ نیمه‌کاره‌ای که شروعِ واقعی نداشته: ورودی و جام برمی‌گردد */
+    fun refundPending(p: SharedPreferences) {
+        val fee = p.getInt("pendFee", 0)
+        if (fee <= 0) return
+        p.edit().putInt("wallet", wallet(p) + fee).putInt("trophies", cups(p) + p.getInt("pendRisk", 0))
+            .remove("pendFee").remove("pendRisk").apply()
+    }
+
     fun addResult(p: SharedPreferences, won: Boolean, draw: Boolean) {
         val e = p.edit()
         e.putInt("xp", p.getInt("xp", 0) + if (won) 40 else if (draw) 20 else 15)

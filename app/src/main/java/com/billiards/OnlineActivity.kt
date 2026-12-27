@@ -87,7 +87,9 @@ class OnlineActivity : Activity() {
             matched = true
             // باخت از همین حالا کم می‌شود تا خروج وسط بازی فرار از کسر نباشد؛ با برد یا مساوی برمی‌گردد
             val risk = Profile.cupLoss(Profile.cups(prefs), fee)
-            prefs.edit().putInt("wallet", Profile.wallet(prefs) - fee).putInt("trophies", Profile.cups(prefs) - risk).apply()
+            prefs.edit().putInt("wallet", Profile.wallet(prefs) - fee).putInt("trophies", Profile.cups(prefs) - risk)
+                .putInt("pendFee", fee).putInt("pendRisk", risk).apply()
+            Online.onBothShot = { Profile.clearPending(prefs) }
             startActivity(Ui.gameIntent(this, 1, local, 2).putExtra("fee", fee).putExtra("cupRisk", risk)
                 .putExtra("pro", true).putExtra("shotSec", 30).putExtra("matchSec", 0))
             finish()

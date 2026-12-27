@@ -192,10 +192,19 @@ export class Hub {
     await db.put({ ['g:' + sub]: a, ['g:' + owner]: o, ['p:' + a.guest]: me, ['p:' + o.guest]: him });
     return reply('');
   }
+  // روزی یک نقطه برای نمودار کل و میانگین سکه
+  async snapshot(force) {
+    const db = this.state.storage, k = 'st:' + day(Date.now()), d = (await db.get(k)) || { games: 0, active: 0, born: 0 };
+    if (d.coins !== undefined && !force) return;
+    const all = [...(await db.list({ prefix: 'p:' })).values()].filter(u => u.coins !== undefined);
+    d.coins = all.reduce((a, u) => a + u.coins, 0); d.avg = all.length ? Math.round(d.coins / all.length) : 0;
+    await db.put(k, d);
+  }
   async players(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const db = this.state.storage, all = [...(await db.list({ prefix: 'p:' })).entries()];
     await this.online('').json();
+    await this.snapshot(true);
     const socks = this.state.getWebSockets().map(s => s.deserializeAttachment()), on = new Set([...this.seen.keys(), ...socks.map(a => a.guest)]);
     const rooms = {}; for (const a of socks) { const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
     const st = await db.list({ prefix: 'st:' }), days = Array.from({ length: 365 }, (_, i) => st.get('st:' + (day(Date.now()) - 364 + i)) || { games: 0, active: 0, born: 0 });
@@ -208,7 +217,7 @@ export class Hub {
     const invites = accts.filter(a => a.used).sort((a, b) => b.usedAt - a.usedAt).map(a => ({ who: who(a), by: who(owner.get(a.used)), whoCode: pc(a), byCode: pc(owner.get(a.used)), t: a.usedAt }));
     const mail = new Map([...(await db.list({ prefix: 'g:' })).values()].map(a => ['p:' + a.guest, a.email]));
     return Response.json({ invites, buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
-      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], cups: u.cups || 0, gm: mail.has(id), email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
+      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], played: !!u.played, cups: u.cups || 0, gm: mail.has(id), email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -220,6 +229,18 @@ export class Hub {
       let data; try { data = JSON.parse(value); } catch {}
       if (!data || typeof data !== 'object') return new Response('bad', { status: 400 });
       for (const [k, v] of Object.entries(data)) if (/^((p|c|g|gl|st|iap|inv):|cfg$|news$|log$)/.test(k)) await db.put(k, v);
+      return Response.json({ ok: true });
+    }
+    if (action === 'delete') {
+      const guest = await db.get('c:' + code);
+      if (!guest) return new Response('none', { status: 404 });
+      for (const s of this.state.getWebSockets()) if (s.deserializeAttachment().guest === guest) s.close(4003, 'deleted');
+      const sub = await db.get('gl:' + guest), a = sub && await db.get('g:' + sub);
+      if (a?.code) await db.delete('inv:' + a.code);
+      if (sub) await db.delete('g:' + sub);
+      for (const k of ['p:' + guest, 'c:' + code, 'gl:' + guest]) await db.delete(k);
+      this.seen.delete(guest); this.snap = null;
+      await log();
       return Response.json({ ok: true });
     }
     if (action === 'msg') {
@@ -322,7 +343,7 @@ export class Hub {
         let changed = false;
         items = u.items || [];
         const now = Date.now(), old = u.seen || 0, first = day(old) !== day(now);
-        if (first) await this.stat('active');
+        if (first) { await this.stat('active'); await this.snapshot(false); }
         let claimed = false;
         const today = day(now);
         if (u.claim !== today && !banned(u)) {
@@ -399,8 +420,8 @@ export class Hub {
   }
   async award(winner, loser, n) {
     const db = this.state.storage, w = await db.get('p:' + winner), l = await db.get('p:' + loser);
-    if (w) { w.cups = Math.min(1e7, (w.cups || 0) + n); await db.put('p:' + winner, w); }
-    if (l) { const c = l.cups || 0; l.cups = Math.max(0, c - Math.floor(c >= 500 ? n / 2 : c >= 400 ? n / 4 : 0)); await db.put('p:' + loser, l); }
+    if (w) { w.played = true; w.cups = Math.min(1e7, (w.cups || 0) + n); await db.put('p:' + winner, w); }
+    if (l) { const c = l.cups || 0; l.played = true; l.cups = Math.max(0, c - Math.floor(c >= 500 ? n / 2 : c >= 400 ? n / 4 : 0)); await db.put('p:' + loser, l); }
   }
   async me(guest, name) {
     if (!/^[0-9a-f-]{36}$/.test(guest)) return new Response('Bad request', { status: 400 });

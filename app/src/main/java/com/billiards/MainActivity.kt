@@ -91,6 +91,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Profile.refundPending(getSharedPreferences("b", MODE_PRIVATE))
         Update.check(this)
         if (::home.isInitialized) home.cups = Profile.cups(getSharedPreferences("b", MODE_PRIVATE))
         ticker.removeCallbacks(beat)

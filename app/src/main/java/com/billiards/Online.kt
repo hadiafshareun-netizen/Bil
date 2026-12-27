@@ -17,6 +17,14 @@ object Online {
     private var ws: WebSocket? = null
     /** حریف از بازی خارج شده است (نه قطع اینترنتِ خودمان) */
     var opponentLeft = false
+    private var myShot = false
+    private var oppShot = false
+    val bothShot get() = myShot && oppShot
+    var onBothShot: (() -> Unit)? = null
+    private fun shot(mine: Boolean) {
+        if (mine) myShot = true else oppShot = true
+        if (bothShot) main.post { onBothShot?.invoke(); onBothShot = null }
+    }
 
     /** پاسخ سرور؛ در خطا null و کد وضعیت (۰ یعنی شبکه) */
     fun call(path: String, token: String?, body: JSONObject?, cb: (JSONObject?, Int) -> Unit) {
@@ -56,6 +64,8 @@ object Online {
     fun play(guest: String, room: String, matched: (Int) -> Unit, failed: () -> Unit) {
         leave()
         opponentLeft = false
+        myShot = false
+        oppShot = false
         val req = Request.Builder().url("https://$HOST/play?room=$room&guest=$guest").build()
         var started = false
         ws = http.newWebSocket(req, object : WebSocketListener() {
@@ -64,9 +74,12 @@ object Online {
                     if (ws !== webSocket) return@post
                     if (!started && text.startsWith("MATCHED|")) {
                         started = true
-                        BtLink.remote = { line -> webSocket.send(line) }
+                        BtLink.remote = { line -> webSocket.send(line); if (line.startsWith("SHOT|")) shot(true) }
                         matched(if (text.endsWith("0")) 0 else 1)
-                    } else BtLink.receive(text)
+                    } else {
+                        if (text.startsWith("SHOT|")) shot(false)
+                        BtLink.receive(text)
+                    }
                 }
             }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { if (code == 4000) main.post { if (ws === webSocket) opponentLeft = true }; end(webSocket) }
