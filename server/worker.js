@@ -46,7 +46,7 @@ export class Hub {
     const all = this.snap.all;
     const row = (id, u, cups) => ({ name: u.name, code: u.code || '', me: id === 'p:' + me, cups, wins: u.all || 0 });
     const top = list => { list.forEach((r, i) => r.rank = i + 1); return list.filter(r => r.rank <= 50 || r.me); };
-    const rows = top(all.map(([id, u]) => row(id, u, u.cups || 0)).filter(r => r.cups > 0 || r.wins > 0).sort((a, b) => b.cups - a.cups || b.wins - a.wins));
+    const rows = top(all.filter(([id, u]) => id === 'p:' + me || (!banned(u) && !u.flag)).map(([id, u]) => row(id, u, u.cups || 0)).filter(r => r.cups > 0 || r.wins > 0).sort((a, b) => b.cups - a.cups || b.wins - a.wins));
     const events = c.races.filter(r => now - r.end < 864e5).map(r => ({ id: r.id, title: r.title, prizes: r.prizes, left: Math.max(0, Math.floor((r.end - now) / 1000)),
       rows: top(this.ranked(all, r.id).map(([id, u]) => row(id, u, u.ev[r.id]))) }));
     return Response.json({ rows, events });
@@ -340,7 +340,7 @@ export class Hub {
           const n = Math.max(0, Math.floor(Number(coins) || 0));
           if (u.take) { gift -= u.take; u.take = 0; changed = true; }
           const k = Math.min(1e7, Math.max(0, Math.floor(Number(cups) || 0)));
-          if (cups != null && u.cups !== k) { u.cups = k; changed = true; }
+          if (cups != null && k < (u.cups || 0)) { u.cups = k; changed = true; }
           if (u.coins !== n) { u.coins = n; u.level = Math.floor(Number(level) || 1); changed = true; }
         }
         if (changed || claimed || gift || msg || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
@@ -361,7 +361,8 @@ export class Hub {
     return Response.json({ ok: true });
   }
   async clean(name) {
-    const n = String(name).toLowerCase();
+    name = String(name).replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069|]/g, '');
+    const n = name.toLowerCase();
     return (await this.cfg()).words.some(w => n.includes(w)) ? 'بازیکن' : String(name).slice(0, 30);
   }
   async win(sub, name, cups) {
@@ -390,8 +391,16 @@ export class Hub {
     a.claim = claim; ws.serializeAttachment(a);
     const b = o.deserializeAttachment();
     if (b.claim === undefined || b.claim === claim) return;
+    // بازی کوتاه‌تر از ۲۰ ثانیه ثبت نمی‌شود (جلوگیری از ساختن برد)
+    if (!(Date.now() - a.t >= 20000)) return;
     const win = claim === '1' ? a : b;
+    await this.award(win.guest, (claim === '1' ? b : a).guest, Math.floor(Number(win.room.split('-')[0]) / 10));
     await this.win(win.guest, win.name || 'بازیکن', Math.floor(Number(win.room.split('-')[0]) / 10));
+  }
+  async award(winner, loser, n) {
+    const db = this.state.storage, w = await db.get('p:' + winner), l = await db.get('p:' + loser);
+    if (w) { w.cups = Math.min(1e7, (w.cups || 0) + n); await db.put('p:' + winner, w); }
+    if (l) { const c = l.cups || 0; l.cups = Math.max(0, c - Math.floor(c >= 500 ? n / 2 : c >= 400 ? n / 4 : 0)); await db.put('p:' + loser, l); }
   }
   async me(guest, name) {
     if (!/^[0-9a-f-]{36}$/.test(guest)) return new Response('Bad request', { status: 400 });
@@ -419,9 +428,22 @@ export class Hub {
     return Response.json({ count: all.size });
   }
   async fetch(req) {
+    const url = new URL(req.url), ip = req.headers.get('CF-Connecting-IP') || '?', now = Date.now();
+    const guarded = url.pathname.startsWith('/admin/');
+    this.fails ||= new Map();
+    const bad = (this.fails.get(ip) || []).filter(t => now - t < 900000);
+    if (guarded && bad.length >= 10) return new Response('Too many', { status: 429 });
+    if (!guarded && Number(req.headers.get('Content-Length') || 0) > 100000) return new Response('Too large', { status: 413 });
+    try {
+      const res = await this.route(req);
+      if (guarded && res.status === 401) { if (this.fails.size > 5000) this.fails.clear(); this.fails.set(ip, [...bad, now]); }
+      return res;
+    } catch (e) { console.error(e); return new Response('Bad request', { status: 400 }); }
+  }
+  async route(req) {
     const url = new URL(req.url), now = Date.now();
     const ip = req.headers.get('CF-Connecting-IP') || '?';
-    if (url.pathname === '/admin') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'cache-control': 'no-store' } });
+    if (url.pathname === '/admin') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'", 'cache-control': 'no-store' } });
     if (!this.limit(ip, now)) return new Response('Too many', { status: 429 });
     await this.settle();
     if (url.pathname === '/account' && req.method === 'POST') return this.account(req);
@@ -448,11 +470,11 @@ export class Hub {
       const a = w.deserializeAttachment();
       return w.readyState === 1 && !a.peer && a.room === room && a.guest !== guest;
     });
-    const id = crypto.randomUUID(), a = { id, guest, room, peer: null };
+    const id = crypto.randomUUID(), a = { id, guest, room, peer: null, t: Date.now() };
     this.state.acceptWebSocket(ws, [id]);
     if (other) {
       const o = other.deserializeAttachment();
-      o.peer = id; a.peer = o.id; other.serializeAttachment(o);
+      o.peer = id; a.peer = o.id; o.t = a.t; other.serializeAttachment(o);
     }
     ws.serializeAttachment(a);
     if (other) { other.send('MATCHED|0'); ws.send('MATCHED|1'); }
@@ -465,7 +487,7 @@ export class Hub {
     let r = this.rate.get(ws);
     if (!r || r.sec !== sec) this.rate.set(ws, r = { sec, n: 0 });
     // سیل پیام، پیام بزرگ یا نوع ناشناخته: قطع اتصال
-    if (++r.n > 60 || typeof msg !== 'string' || msg.length > 8000 || !TYPES.has(msg.split('|', 1)[0]))
+    if (++r.n > 60 || typeof msg !== 'string' || msg.length > 8000 || /^(AIM|AIMS|SHOT|PLACE|STATE)\|.*(NaN|Infinity)/.test(msg) || !TYPES.has(msg.split('|', 1)[0]))
       return ws.close(1008, 'bad');
     if (msg.startsWith('NAME|')) {
       const a = ws.deserializeAttachment();
