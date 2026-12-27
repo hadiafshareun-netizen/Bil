@@ -35,13 +35,19 @@ export class Hub {
     this.hits.set(ip, [...list, now]);
     return true;
   }
-  async board(period, me) {
-    const now = Date.now(), k = period === 'week' ? weekKey(now) : period === 'month' ? monthKey(now) : null;
+  // کلی: جام از زمان نصب. هر رویداد: فقط جام بازی‌های آنلاین در بازه‌ی همان رویداد
+  async board(me) {
+    const now = Date.now(), c = await this.cfg();
     const all = [...(await this.state.storage.list({ prefix: 'p:' })).entries()];
-    const rows = all.map(([id, u]) => ({ name: u.name, code: u.code || '', me: id === 'p:' + me, wins: k === null ? u.all : u[period]?.k === k ? u[period].n : 0 }))
-      .filter(r => r.wins > 0).sort((a, b) => b.wins - a.wins);
-    rows.forEach((r, i) => r.rank = i + 1);
-    return Response.json({ rows: rows.filter(r => r.rank <= 50 || r.me) });
+    const row = (id, u, cups) => ({ name: u.name, code: u.code || '', me: id === 'p:' + me, cups, wins: u.all || 0 });
+    const top = list => { list.forEach((r, i) => r.rank = i + 1); return list.filter(r => r.rank <= 50 || r.me); };
+    const rows = top(all.map(([id, u]) => row(id, u, u.cups || 0)).filter(r => r.cups > 0 || r.wins > 0).sort((a, b) => b.cups - a.cups || b.wins - a.wins));
+    const events = c.races.filter(r => now - r.end < 864e5).map(r => ({ id: r.id, title: r.title, prizes: r.prizes, left: Math.max(0, Math.floor((r.end - now) / 1000)),
+      rows: top(this.ranked(all, r.id).map(([id, u]) => row(id, u, u.ev[r.id]))) }));
+    return Response.json({ rows, events });
+  }
+  ranked(all, id) {
+    return all.filter(([, u]) => !banned(u) && !u.flag && u.ev?.[id] > 0).sort((a, b) => b[1].ev[id] - a[1].ev[id] || (a[1].evt?.[id] || 0) - (b[1].evt?.[id] || 0));
   }
   async news(guest) {
     const now = Date.now(), left = key => { let n = 1; while (n < 32 && key(now + n * 864e5) === key(now)) n++; return n; };
@@ -68,7 +74,7 @@ export class Hub {
     for (const r of c.races) {
       if (r.paid || r.end > now) continue;
       r.paid = true; await db.put('cfg', c);
-      const top = [...(await db.list({ prefix: 'p:' }))].filter(([, u]) => !banned(u) && !u.flag && u.ev?.[r.id]).sort((a, b) => b[1].ev[r.id] - a[1].ev[r.id]).slice(0, 3);
+      const top = this.ranked([...(await db.list({ prefix: 'p:' }))], r.id).slice(0, 3);
       for (const [i, [id, u]] of top.entries()) { u.gift = (u.gift || 0) + r.prizes[i]; await db.put(id, u); }
       r.winners = top.map(([, u], i) => (i + 1) + '. ' + u.name + ' (' + r.prizes[i] + ' سکه)').join('، ') || 'بدون برنده';
       await db.put('cfg', c);
@@ -180,7 +186,7 @@ export class Hub {
     const invites = accts.filter(a => a.used).sort((a, b) => b.usedAt - a.usedAt).map(a => ({ who: who(a), by: who(owner.get(a.used)), whoCode: pc(a), byCode: pc(owner.get(a.used)), t: a.usedAt }));
     const mail = new Map([...(await db.list({ prefix: 'g:' })).values()].map(a => ['p:' + a.guest, a.email]));
     return Response.json({ invites, buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
-      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
+      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], cups: u.cups || 0, gm: mail.has(id), email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -276,7 +282,7 @@ export class Hub {
     return Response.json({ ok: true });
   }
   // حضور + ثبت بازیکن + تحویل هدیه‌ی مدیر
-  async beat(guest, name, coins, level) {
+  async beat(guest, name, coins, level, cups) {
     let gift = 0, items = [];
     if (/^[0-9a-f-]{36}$/.test(guest)) {
       const db = this.state.storage;
@@ -302,6 +308,8 @@ export class Hub {
         if (coins !== null) {
           const n = Math.max(0, Math.floor(Number(coins) || 0));
           if (u.take) { gift -= u.take; u.take = 0; changed = true; }
+          const k = Math.min(1e7, Math.max(0, Math.floor(Number(cups) || 0)));
+          if (cups != null && u.cups !== k) { u.cups = k; changed = true; }
           if (u.coins !== n) { u.coins = n; u.level = Math.floor(Number(level) || 1); changed = true; }
         }
         if (changed || claimed || gift || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
@@ -324,14 +332,14 @@ export class Hub {
     const n = String(name).toLowerCase();
     return (await this.cfg()).words.some(w => n.includes(w)) ? 'بازیکن' : String(name).slice(0, 30);
   }
-  async win(sub, name) {
+  async win(sub, name, cups) {
     const now = Date.now(), u = (await this.state.storage.get('p:' + sub)) || { all: 0 };
     u.name = u.lock || await this.clean(name); u.all++;
     const h = Math.floor(now / 36e5); u.hour = { k: h, n: u.hour?.k === h ? u.hour.n + 1 : 1 };
     if (u.hour.n > 12) u.flag = true;
     await this.stat('games');
     const ev = {};
-    for (const r of (await this.cfg()).races) if (!r.paid && now < r.end) ev[r.id] = (u.ev?.[r.id] || 0) + 1;
+    for (const r of (await this.cfg()).races) if (!r.paid && now < r.end && cups > 0) { ev[r.id] = (u.ev?.[r.id] || 0) + cups; u.evt = { ...u.evt, [r.id]: now }; }
     u.ev = { ...u.ev, ...ev };
     const done = {};
     for (const c of (await this.cfg()).challenges) {
@@ -351,7 +359,7 @@ export class Hub {
     const b = o.deserializeAttachment();
     if (b.claim === undefined || b.claim === claim) return;
     const win = claim === '1' ? a : b;
-    await this.win(win.guest, win.name || 'بازیکن');
+    await this.win(win.guest, win.name || 'بازیکن', Math.floor(Number(win.room.split('-')[0]) / 10));
   }
   async me(guest, name) {
     if (!/^[0-9a-f-]{36}$/.test(guest)) return new Response('Bad request', { status: 400 });
@@ -388,8 +396,8 @@ export class Hub {
     if (url.pathname === '/iap' && req.method === 'POST') return this.iap(req);
     if (url.pathname === '/price') return this.price(url.searchParams.get('sku') || '');
     if (url.pathname === '/invite' && req.method === 'POST') return this.invite(req);
-    if (url.pathname === '/board') return this.board(url.searchParams.get('period'), url.searchParams.get('guest'));
-    if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '', url.searchParams.get('coins'), url.searchParams.get('level'));
+    if (url.pathname === '/board') return this.board(url.searchParams.get('guest'));
+    if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '', url.searchParams.get('coins'), url.searchParams.get('level'), url.searchParams.get('cups'));
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news(url.searchParams.get('guest') || '');

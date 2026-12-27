@@ -12,6 +12,10 @@ class HubActivity : Activity() {
     private lateinit var list: LinearLayout
     private val prefs by lazy { getSharedPreferences("b", MODE_PRIVATE) }
     private var request = 0
+    private val tabBar by lazy { HorizontalScrollView(this).apply { isFillViewport = true; isHorizontalScrollBarEnabled = false; layoutDirection = View.LAYOUT_DIRECTION_RTL } }
+    private var selected = ""
+    private val clock = android.os.Handler(android.os.Looper.getMainLooper())
+    private var tick: Runnable? = null
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -38,7 +42,7 @@ class HubActivity : Activity() {
             myCode(mine)
         }
         when (tab) {
-            "rank" -> { tabs(col); add(col, list); board("all") }
+            "rank" -> { add(col, tabBar); add(col, list); board() }
             "friends" -> { friendForm(col); add(col, list); friends() }
             else -> { add(col, list); news(tab) }
         }
@@ -54,34 +58,6 @@ class HubActivity : Activity() {
             val code = j?.optString("code").orEmpty()
             if (code.isNotEmpty()) { prefs.edit().putString("code", code).apply(); view.text = "کد شما: $code" }
         }
-    }
-
-    /** نوار سه‌بخشی؛ امتیازها زیر آن نمایش داده می‌شوند */
-    private fun tabs(col: LinearLayout) {
-        val bar = LinearLayout(this)
-        bar.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4))
-        bar.background = pill(0x55000000)
-        val items = listOf("all" to "کلی", "month" to "ماهانه", "week" to "هفتگی")
-        val views = items.map { TextView(this) }
-        fun select(n: Int) {
-            views.forEachIndexed { k, v ->
-                v.background = if (k == n) pill(0xFF3D6BFF.toInt()) else null
-                v.setTextColor(if (k == n) -1 else 0x99FFFFFF.toInt())
-            }
-            board(items[n].first)
-        }
-        views.forEachIndexed { k, v ->
-            v.text = items[k].second
-            v.textSize = 15f
-            v.gravity = Gravity.CENTER
-            v.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10))
-            v.setOnClickListener { select(k) }
-            bar.addView(v, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        add(col, bar)
-        views[0].background = pill(0xFF3D6BFF.toInt())
-        for (k in 1..2) views[k].setTextColor(0x99FFFFFF.toInt())
-        views[0].setTextColor(-1)
     }
 
     private fun pill(color: Int) = android.graphics.drawable.GradientDrawable().apply {
@@ -161,15 +137,89 @@ class HubActivity : Activity() {
         }
     }
 
-    private fun board(period: String) {
-        load("/board?period=$period&guest=${prefs.getString("guest", "")}") { j ->
-            val rows = j.getJSONArray("rows")
-            if (rows.length() == 0) line("هنوز بردی ثبت نشده است")
-            for (i in 0 until rows.length()) {
-                val r = rows.getJSONObject(i)
-                line("${r.getInt("rank")}.  ${r.getString("name")}  —  ${r.getInt("wins")} برد\nکد ${r.optString("code").ifEmpty { "—" }}", if (r.getBoolean("me")) 0xFFFFD54F.toInt() else -1)
-            }
+    private fun board() {
+        load("/board?guest=${prefs.getString("guest", "")}") { j -> show(j, android.os.SystemClock.elapsedRealtime()) }
+    }
+
+    /** زبانه‌ی «کلی» به‌علاوه‌ی یک زبانه برای هر رویداد */
+    private fun show(j: JSONObject, at: Long) {
+        val events = j.optJSONArray("events") ?: org.json.JSONArray()
+        val all = (0 until events.length()).map { events.getJSONObject(it) }
+        val event = all.firstOrNull { it.getString("id") == selected }
+        val bar = LinearLayout(this)
+        bar.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        bar.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4))
+        bar.background = pill(0x55000000)
+        for ((id, name) in listOf("" to "کلی") + all.map { it.getString("id") to it.getString("title").ifEmpty { "رویداد" } }) {
+            val on = id == (event?.getString("id") ?: "")
+            val v = TextView(this)
+            v.text = name
+            v.textSize = 15f
+            v.gravity = Gravity.CENTER
+            v.setTextColor(if (on) -1 else 0x99FFFFFF.toInt())
+            v.background = if (on) pill(0xFF3D6BFF.toInt()) else null
+            v.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10))
+            v.setOnClickListener { selected = id; list.removeAllViews(); show(j, at) }
+            bar.addView(v, LinearLayout.LayoutParams(-2, -2, 1f))
         }
+        tabBar.removeAllViews()
+        tabBar.addView(bar)
+        list.removeAllViews()
+        tick?.let { clock.removeCallbacks(it) }
+
+        val prizes = event?.getJSONArray("prizes")
+        if (event != null) {
+            line("")
+            val timer = list.getChildAt(list.childCount - 1) as TextView
+            val run = object : Runnable {
+                override fun run() {
+                    val s = event.getLong("left") - (android.os.SystemClock.elapsedRealtime() - at) / 1000
+                    timer.text = if (s <= 0) "🏁 رویداد پایان یافت" else
+                        "⏳ ${s / 86400} روز و " + String.format("%02d:%02d:%02d", s / 3600 % 24, s / 60 % 60, s % 60)
+                    if (s > 0) clock.postDelayed(this, 1000)
+                }
+            }
+            tick = run
+            run.run()
+        }
+        val a = if (event == null) j.getJSONArray("rows") else event.getJSONArray("rows")
+        val rows = (0 until a.length()).map { a.getJSONObject(it) }
+        // سه رتبه‌ی اول رویداد همیشه با جایزه‌شان دیده می‌شوند
+        val count = if (event == null) rows.size else maxOf(rows.size, 3)
+        if (count == 0) line("هنوز جامی ثبت نشده است")
+        for (i in 0 until count) {
+            val r = rows.getOrNull(i)
+            val rank = r?.getInt("rank") ?: (i + 1)
+            row(rank, r, if (rank <= 3) prizes?.optInt(rank - 1) ?: 0 else 0, event == null)
+        }
+    }
+
+    /** ستون‌ها عرض ثابت دارند تا همه‌ی ردیف‌ها زیر هم باشند */
+    private fun row(rank: Int, r: JSONObject?, prize: Int, total: Boolean) {
+        val box = LinearLayout(this)
+        box.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        box.gravity = Gravity.CENTER_VERTICAL
+        box.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10))
+        box.background = pill(if (rank <= 3) 0x33FFC107 else 0x22FFFFFF).apply {
+            if (rank <= 3) setStroke(Ui.dp(this@HubActivity, 2), 0xFFFFD54F.toInt())
+        }
+        val color = if (r?.getBoolean("me") == true) 0xFFFFD54F.toInt() else -1
+        fun cell(text: String, size: Float, align: Int) = TextView(this).also {
+            it.text = text; it.textSize = size; it.gravity = align; it.setTextColor(color)
+        }
+        val mark = when (rank) { 1 -> "🥇"; 2 -> "🥈"; 3 -> "🥉"; else -> "$rank" }
+        box.addView(cell(mark, 18f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 38), -2))
+        val name = if (r == null) "—" else "${r.getString("name")}\nکد ${r.optString("code").ifEmpty { "—" }}"
+        box.addView(cell(name, 15f, Gravity.START), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = Ui.dp(this@HubActivity, 8) })
+        val score = if (r == null) "" else "🏆 ${r.getInt("cups")}" + if (total) "\n${r.getInt("wins")} برد" else ""
+        box.addView(cell(score, 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 76), -2))
+        if (!total) box.addView(cell(if (prize > 0) "🎁 $prize\nسکه" else "", 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 68), -2))
+        add(list, box)
+    }
+
+    override fun onDestroy() {
+        tick?.let { clock.removeCallbacks(it) }
+        super.onDestroy()
     }
 
     private fun news(tab: String) {

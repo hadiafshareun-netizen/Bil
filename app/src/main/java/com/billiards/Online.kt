@@ -40,7 +40,7 @@ object Online {
         val guest = p.getString("guest", null)
             ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("guest", it).apply() }
         val name = android.net.Uri.encode(Profile.name(p))
-        call("/online?guest=$guest&name=$name&coins=${Profile.wallet(p)}&level=${Profile.info(p).level}", null, null) { j, _ ->
+        call("/online?guest=$guest&name=$name&coins=${Profile.wallet(p)}&level=${Profile.info(p).level}&cups=${Profile.cups(p)}", null, null) { j, _ ->
             val gift = j?.optInt("gift") ?: 0
             if (gift != 0) p.edit().putInt("wallet", maxOf(0, Profile.wallet(p) + gift)).apply()
             j?.optJSONArray("items")?.let { a -> val e = p.edit(); for (i in 0 until a.length()) e.putBoolean("own_" + a.getString(i), true); e.apply() }

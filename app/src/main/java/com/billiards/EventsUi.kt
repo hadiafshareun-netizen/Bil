@@ -127,7 +127,7 @@ class EventsUi(private val a: Activity, private val list: LinearLayout) {
         val left = o.getInt("left")
         c.addView(text("🏁 ${o.getString("title")}", 21f, -1, true))
         c.addView(text("🥇 ${fa(prizes.getInt(0))}   🥈 ${fa(prizes.getInt(1))}   🥉 ${fa(prizes.getInt(2))}", 17f, gold, true))
-        c.addView(text("بردهای آنلاین شما: ${fa(o.getInt("have"))}", 15f))
+        c.addView(text("جام‌های شما در این رویداد: ${fa(o.getInt("have"))}", 15f))
         c.addView(text("⏳ ${fa(left / 24)} روز و ${fa(left % 24)} ساعت مانده • جایزه خودکار واریز می‌شود", 12f, 0xDDFFFFFF.toInt()))
     }
 
