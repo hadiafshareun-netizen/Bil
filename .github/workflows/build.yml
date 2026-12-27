@@ -20,8 +20,14 @@ jobs:
       - name: Restore private signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > app/private.keystore; fi
+          fail() { echo "::error::$1"; exit 1; }
+          [ -n "$KEYSTORE_B64" ] || fail "Secret با نام KEYSTORE_B64 پیدا نشد. آن را در Settings > Secrets and variables > Actions > Repository secrets بسازید."
+          [ -n "$KS_PASSWORD" ] || fail "Secret با نام KS_PASSWORD پیدا نشد."
+          echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > app/private.keystore || fail "متن KEYSTORE_B64 ناقص یا خراب است. دوباره کل ks.txt را کپی کنید."
+          keytool -list -keystore app/private.keystore -storepass "$KS_PASSWORD" -alias billiards > /dev/null || fail "کلید باز نشد: رمز KS_PASSWORD اشتباه است یا متن KEYSTORE_B64 کامل کپی نشده."
+          echo "کلید خصوصی سالم است"
       - name: Build debug APK
         env:
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
