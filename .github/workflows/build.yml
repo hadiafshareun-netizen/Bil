@@ -52,8 +52,12 @@ jobs:
           grep applicationId app/build.gradle.kts
       - name: Read version
         id: v
-        run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT
+        env:
+          KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
+        run: |
+          echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT
+          if [ -n "$KS_PASSWORD" ] && [ -f app/private.keystore ]; then echo "kind=bazaar" >> $GITHUB_OUTPUT; else echo "kind=TEST" >> $GITHUB_OUTPUT; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Billiards-v${{ steps.v.outputs.name }}
+          name: Billiards-v${{ steps.v.outputs.name }}-${{ steps.v.outputs.kind }}
           path: app/build/outputs/apk/release/*.apk

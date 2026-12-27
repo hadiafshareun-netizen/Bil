@@ -4,6 +4,10 @@ export default {
   fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
+    if (p === '/privacy') return new Response('<!doctype html><html lang=fa dir=rtl><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><body style="font-family:sans-serif;padding:20px;line-height:2"><h2>حریم خصوصی بازی بیلیارد</h2>'
+      + '<p>برای بازی آنلاین این اطلاعات روی سرور ذخیره می‌شود: شناسه‌ی تصادفی دستگاه، نام نمایشی، سکه، سطح، جام، بردها، خریدها و در صورت ورود با جیمیل، نشانی ایمیل.</p>'
+      + '<p>پرداخت‌ها از طریق کافه‌بازار انجام می‌شود و اطلاعات کارت بانکی به ما نمی‌رسد.</p><p>دوربین فقط برای خواندن کد QR و دسترسی بلوتوث و مکان (در اندرویدهای قدیمی) فقط برای اتصال دو گوشی است.</p>'
+      + '<p>این اطلاعات برای تبلیغات فروخته نمی‌شود. برای پرسش یا درخواست درباره‌ی اطلاعات خود، از راه پشتیبانی درج‌شده در صفحه‌ی بازی در بازار تماس بگیرید.</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
     const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
