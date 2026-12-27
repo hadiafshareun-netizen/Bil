@@ -72,7 +72,7 @@ class MainActivity : Activity() {
     private val beat = object : Runnable {
         override fun run() {
             Online.presence(getSharedPreferences("b", MODE_PRIVATE)) { if (::home.isInitialized) home.onlineCount = it }
-            ticker.postDelayed(this, 60_000)
+            ticker.postDelayed(this, 180_000)
         }
     }
 

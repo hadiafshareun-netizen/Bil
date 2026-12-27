@@ -69,6 +69,11 @@ class GameView(
     private var rDy = 0f
     private var rPow = 0f
     private var lastSend = 0L
+    private val aimOut = StringBuilder()
+    private var aimSample = 0L
+    private var aimFlush = 0L
+    private val aimIn = ArrayDeque<FloatArray>()
+    private var aimNext = 0L
     private var hint = ""
     private var hintUntil = 0L
 
@@ -336,9 +341,26 @@ class GameView(
             aDx = cos(aAng); aDy = sin(aAng)
             if (mode == 1) {
                 val msg = "AIM|$aDx|$aDy|$aPow"
-                if (msg != lastAimMsg) { lastAimMsg = msg; sendThrottled(msg) }
+                if (BtLink.remote == null) {
+                    if (msg != lastAimMsg) { lastAimMsg = msg; sendThrottled(msg) }
+                } else {
+                    val now = System.nanoTime()
+                    if (msg != lastAimMsg && now - aimSample > 100_000_000L) {
+                        aimSample = now; lastAimMsg = msg; aimOut.append("|$aDx|$aDy|$aPow")
+                    }
+                    if (aimOut.isNotEmpty() && now - aimFlush > 1_000_000_000L) {
+                        aimFlush = now; BtLink.send("AIMS$aimOut"); aimOut.setLength(0)
+                    }
+                }
             }
         } else if (!(game.turn == local && !game.over && pend != null)) aimReady = false
+
+        if (!humanAim()) aimOut.setLength(0)
+        // پخش روانِ حرکت چوب حریف
+        if (aimIn.isNotEmpty() && System.nanoTime() >= aimNext) {
+            aimNext = System.nanoTime() + 100_000_000L
+            val a = aimIn.removeFirst(); rAim = true; rDx = a[0]; rDy = a[1]; rPow = a[2]
+        }
 
         // رویدادهای صوتی
         if (game.events.isNotEmpty()) {
@@ -483,7 +505,13 @@ class GameView(
             }
             "CFG" -> game.configure(parts[1] == "1", parts[2].toInt(), parts[3].toInt())
             "AIM" -> { rAim = true; rDx = parts[1].toFloat(); rDy = parts[2].toFloat(); rPow = parts[3].toFloat() }
-            "AIMOFF" -> rAim = false
+            "AIMOFF" -> { aimIn.clear(); rAim = false }
+            "AIMS" -> {
+                aimIn.clear()
+                parts.drop(1).chunked(3).take(20).forEach { v ->
+                    if (v.size == 3) aimIn.add(floatArrayOf(v[0].toFloat(), v[1].toFloat(), v[2].toFloat()))
+                }
+            }
             "PLACE" -> {
                 val cue = game.balls[0]
                 cue.x = parts[1].toFloat(); cue.y = parts[2].toFloat(); cue.inPlay = true; cue.sinkT = -1f
@@ -491,6 +519,7 @@ class GameView(
             "CHAT" -> showChat(1 - local, (parts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, phrases.size - 1))
             "CALL" -> game.calledPocket = parts[1].toInt()
             "SHOT" -> {
+                aimIn.clear()
                 rAim = false
                 val cue = game.balls[0]
                 cue.x = parts[1].toFloat(); cue.y = parts[2].toFloat(); cue.inPlay = true; cue.sinkT = -1f
@@ -500,6 +529,7 @@ class GameView(
                 acc = 0f; settle = 0f
             }
             "STATE" -> {
+                aimIn.clear()
                 rAim = false
                 game.applyState(parts)
                 waiting = false

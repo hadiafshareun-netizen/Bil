@@ -47,7 +47,7 @@ object Online {
             j?.optJSONObject("store")?.let { p.edit().putString("store", it.toString()).apply() }
             j?.optJSONArray("fees")?.let { a -> p.edit().putString("fees", (0 until a.length()).joinToString(",") { a.getInt(it).toString() }).apply() }
             if (j != null) p.edit().putString("gid", j.optString("gid")).apply()
-            cb(j?.optInt("count"))
+            cb(j?.let { if (it.optBoolean("showCount", true)) it.optInt("count") else -1 })
         }
     }
 

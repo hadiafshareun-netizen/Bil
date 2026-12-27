@@ -40,7 +40,7 @@ class OnlineActivity : Activity() {
         live.textSize = 16f
         add(live)
         Online.presence(prefs) { n ->
-            live.text = if (n == null) "🔴 آفلاین" else "🟢 $n نفر آنلاین"
+            live.text = if (n == null) "🔴 آفلاین" else if (n < 0) "🟢 متصل" else "🟢 $n نفر آنلاین"
             live.setTextColor(if (n == null) 0xFFFF8A80.toInt() else 0xFF69F0AE.toInt())
         }
         val login = Glass.button(this, prefs.getString("email", null)?.let { "✅ $it" } ?: "ورود / ثبت‌نام با جیمیل", Glass.BTN_BLUE, 15f)

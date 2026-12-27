@@ -170,7 +170,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             if (z != null) { fresh(); p.color = 0x33FFFFFF; c.drawRoundRect(z, w * 0.03f, w * 0.03f, p) }
         }
         if (t < 0.8f) { fresh(); p.color = Color.argb(((1f - t / 0.8f) * 255).toInt(), 3, 6, 18); c.drawRect(0f, 0f, w, h, p) }
-        postInvalidateOnAnimation()
+        postInvalidateDelayed(33)
     }
 
     private fun drawBackground(c: Canvas, t: Float, dt: Float) {
@@ -341,14 +341,17 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
             tp.clearShadowLayer()
             val count = onlineCount
             if (i == 2 && count != null) {
+                val showCount = count >= 0
                 // چراغ سبز روی چراغ قرمزِ تصویر کارت
                 val dx = r.left + r.width() * 0.842f; val dy = r.top + r.height() * 0.102f
                 fresh(); p.color = 0xFF00E676.toInt(); p.setShadowLayer(r.width() * 0.08f, 0f, 0f, 0xFF00E676.toInt())
                 c.drawCircle(dx, dy, r.width() * 0.074f, p)
+                if (showCount) {
                 fresh(); p.color = 0xCC04102B.toInt()
                 rect.set(r.centerX() - r.width() * 0.34f, r.top + r.height() * 0.58f, r.centerX() + r.width() * 0.34f, r.top + r.height() * 0.66f)
                 c.drawRoundRect(rect, r.width() * 0.08f, r.width() * 0.08f, p)
                 txt(c, "${fa(count.toString())} نفر آنلاین", r.centerX(), rect.centerY(), rect.height() * 0.62f, 0xFF69F0AE.toInt())
+                }
             }
             c.restore()
         }

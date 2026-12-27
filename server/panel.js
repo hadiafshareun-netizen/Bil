@@ -16,7 +16,10 @@ summary{display:flex;align-items:center;gap:10px;list-style:none;font-weight:bol
 .av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:18px}
 #sh{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;z-index:9}#sh>div{width:100%;background:#151d4a;border-radius:26px 26px 0 0;padding:20px;animation:in .2s}
 #tt{position:fixed;top:12px;left:20px;right:20px;padding:14px;border-radius:16px;background:#08795a;text-align:center;z-index:10;box-shadow:0 8px 24px #0008}
-[hidden]{display:none!important}small{opacity:.65}</style>
+[hidden]{display:none!important}small{opacity:.65}.c{backdrop-filter:blur(8px);transition:transform .15s}.c:active{transform:scale(.99)}button:active{filter:brightness(1.3);transform:scale(.96)}
+nav{backdrop-filter:blur(14px);border-radius:22px 22px 0 0}nav button.on{background:linear-gradient(135deg,#3d5bff,#c2408f);box-shadow:0 4px 16px #7b3ff288}
+.bar{height:10px;border-radius:6px;background:linear-gradient(90deg,#ffd166,#c2408f);margin:3px 0 9px}
+</style>
 <h3>🎱 مدیریت ضربه نهایی</h3>
 <div class=c id=login><input id=key type=password placeholder="ADMIN_KEY"><button class=ok onclick="localStorage.k=key.value.trim();load()">ورود</button></div>
 <div id=app hidden>
@@ -145,5 +148,19 @@ sent.textContent='';for(const n of D.news.news)row(sent,n.text,(n.t>Date.now()?'
 for(const [k,name] of [['week','رویداد هفتگی'],['month','رویداد ماهانه']])if(D.news[k]){const set=async v=>{try{await api('/admin/post',{type:k,text:v});load()}catch(e){fail(e)}};row(sent,name,D.news[k],async()=>{const v=await ui('ویرایش '+name,D.news[k]);if(v&&v.trim())set(v.trim())},()=>set(''))}
 mine.textContent='';for(const t of D.cfg.templates)row(mine,t.title,t.kind==='ch'?'چالش':'پیام',null,()=>act(t.id,'tpdel'))}
 if(localStorage.h)theme(Number(localStorage.h));
+
+
+const baseDash=dash;
+dash=function(){baseDash();
+const box=(title)=>{const c=document.createElement('div');c.className='c';const b=document.createElement('b');b.textContent=title;c.append(b);s0.append(c);return c};
+const btn=(c,t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;c.append(b)};
+const on=D.cfg.showCount!==false,a=box('👁 تعداد آنلاین در بازی: '+(on?'روشن':'خاموش'));a.append(document.createElement('br'));
+btn(a,on?'خاموش کردن':'روشن کردن',()=>act('','showCount',!on));
+const top=[...D.players].sort((x,y)=>(y.cups||0)-(x.cups||0)).slice(0,10),max=Math.max(1,...top.map(x=>x.cups||0)),ch=box('🏆 ده بازیکن برتر (جام)');
+for(const x of top){const t=document.createElement('div');t.textContent=x.name+' — '+(x.cups||0);const bar=document.createElement('div');bar.className='bar';bar.style.width=(100*(x.cups||0)/max)+'%';ch.append(t,bar)}
+const e=box('🧰 ابزار سریع');e.append(document.createElement('br'));
+btn(e,'کپی فهرست بازیکنان (CSV)',()=>{const csv='name,code,cups,wins\\n'+D.players.map(x=>['"'+String(x.name).replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"',x.code,x.cups||0,x.wins||0].join()).join('\\n');navigator.clipboard.writeText(csv).then(()=>toast('کپی شد'),()=>toast('کپی نشد',1))});
+btn(e,'تازه‌سازی',()=>load());
+};
 if(localStorage.k)load()
 </script></html>`;

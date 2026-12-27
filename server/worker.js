@@ -10,7 +10,7 @@ export default {
   }
 };
 const banned = u => !!u?.ban && (!u.until || u.until > Date.now());
-const TYPES = new Set(['LV','PIC','NAME','CFG','AIM','AIMOFF','PLACE','CHAT','CALL','SHOT','STATE']);
+const TYPES = new Set(['LV','PIC','NAME','CFG','AIM','AIMS','AIMOFF','PLACE','CHAT','CALL','SHOT','STATE']);
 const fa = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', timeZone: 'Asia/Tehran' });
 const day = t => Math.floor((t + 126e5) / 864e5);        // روز به وقت تهران
 const weekKey = t => Math.floor((day(t) - 2) / 7);      // هفته از شنبه
@@ -38,7 +38,8 @@ export class Hub {
   // کلی: جام از زمان نصب. هر رویداد: فقط جام بازی‌های آنلاین در بازه‌ی همان رویداد
   async board(me) {
     const now = Date.now(), c = await this.cfg();
-    const all = [...(await this.state.storage.list({ prefix: 'p:' })).entries()];
+    if (!this.snap || now - this.snap.t > 120000) this.snap = { t: now, all: [...(await this.state.storage.list({ prefix: 'p:' })).entries()] };
+    const all = this.snap.all;
     const row = (id, u, cups) => ({ name: u.name, code: u.code || '', me: id === 'p:' + me, cups, wins: u.all || 0 });
     const top = list => { list.forEach((r, i) => r.rank = i + 1); return list.filter(r => r.rank <= 50 || r.me); };
     const rows = top(all.map(([id, u]) => row(id, u, u.cups || 0)).filter(r => r.cups > 0 || r.wins > 0).sort((a, b) => b.cups - a.cups || b.wins - a.wins));
@@ -200,7 +201,8 @@ export class Hub {
       for (const [k, v] of Object.entries(data)) if (/^((p|c|g|gl|st|iap|inv):|cfg$|news$|log$)/.test(k)) await db.put(k, v);
       return Response.json({ ok: true });
     }
-    if (action === 'gid') { const c = await this.cfg(); c.gid = String(value).trim().slice(0, 200); await db.put('cfg', c); }
+    if (action === 'showCount') { const c = await this.cfg(); c.showCount = !!value; await db.put('cfg', c); }
+    else if (action === 'gid') { const c = await this.cfg(); c.gid = String(value).trim().slice(0, 200); await db.put('cfg', c); }
     else if (action === 'shop') {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
       const fees = [...new Set((value?.fees || []).map(int).filter(n => n > 0))];
@@ -317,7 +319,8 @@ export class Hub {
     }
     const { count } = await this.online(guest).json();
     const { fees, gid = '', store } = await this.cfg(), { jwt, ...pub } = store;
-    return Response.json({ count, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
+    const showCount = (await this.cfg()).showCount !== false;
+    return Response.json({ count: showCount ? count : 0, showCount, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -381,7 +384,7 @@ export class Hub {
   online(guest) {
     const now = Date.now();
     if (/^[0-9a-f-]{36}$/.test(guest)) this.seen.set(guest, now);
-    for (const [g, t] of this.seen) if (now - t > 150000) this.seen.delete(g);
+    for (const [g, t] of this.seen) if (now - t > 400000) this.seen.delete(g);
     const all = new Set(this.seen.keys());
     for (const s of this.state.getWebSockets()) if (s.readyState === 1) all.add(s.deserializeAttachment().guest);
     return Response.json({ count: all.size });
