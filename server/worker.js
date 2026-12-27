@@ -201,6 +201,12 @@ export class Hub {
       for (const [k, v] of Object.entries(data)) if (/^((p|c|g|gl|st|iap|inv):|cfg$|news$|log$)/.test(k)) await db.put(k, v);
       return Response.json({ ok: true });
     }
+    if (action === 'msg') {
+      const g = await db.get('c:' + code), u = g && await db.get('p:' + g);
+      if (!u) return new Response('none', { status: 404 });
+      u.msg = String(value).trim().slice(0, 300); await db.put('p:' + g, u);
+      return Response.json({ ok: true });
+    }
     if (action === 'showCount') { const c = await this.cfg(); c.showCount = !!value; await db.put('cfg', c); }
     else if (action === 'gid') { const c = await this.cfg(); c.gid = String(value).trim().slice(0, 200); await db.put('cfg', c); }
     else if (action === 'shop') {
@@ -285,6 +291,7 @@ export class Hub {
   }
   // حضور + ثبت بازیکن + تحویل هدیه‌ی مدیر
   async beat(guest, name, coins, level, cups) {
+    let msg = '';
     let gift = 0, items = [];
     if (/^[0-9a-f-]{36}$/.test(guest)) {
       const db = this.state.storage;
@@ -306,6 +313,7 @@ export class Hub {
           }
         }
         if (u.gift) { gift = u.gift; u.gift = 0; }
+        if (u.msg) { msg = u.msg; delete u.msg; }
         // نسخه‌ی جدید بازی سکه و سطح را گزارش می‌دهد؛ کسر سکه فقط برای همین نسخه
         if (coins !== null) {
           const n = Math.max(0, Math.floor(Number(coins) || 0));
@@ -314,13 +322,13 @@ export class Hub {
           if (cups != null && u.cups !== k) { u.cups = k; changed = true; }
           if (u.coins !== n) { u.coins = n; u.level = Math.floor(Number(level) || 1); changed = true; }
         }
-        if (changed || claimed || gift || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
+        if (changed || claimed || gift || msg || first || now - old > 600000) { u.seen = now; await db.put('p:' + guest, u); }
       }
     }
     const { count } = await this.online(guest).json();
     const { fees, gid = '', store } = await this.cfg(), { jwt, ...pub } = store;
     const showCount = (await this.cfg()).showCount !== false;
-    return Response.json({ count: showCount ? count : 0, showCount, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
+    return Response.json({ count: showCount ? count : 0, showCount, msg, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });

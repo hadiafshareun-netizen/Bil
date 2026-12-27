@@ -19,12 +19,22 @@ summary{display:flex;align-items:center;gap:10px;list-style:none;font-weight:bol
 [hidden]{display:none!important}small{opacity:.65}.c{backdrop-filter:blur(8px);transition:transform .15s}.c:active{transform:scale(.99)}button:active{filter:brightness(1.3);transform:scale(.96)}
 nav{backdrop-filter:blur(14px);border-radius:22px 22px 0 0}nav button.on{background:linear-gradient(135deg,#3d5bff,#c2408f);box-shadow:0 4px 16px #7b3ff288}
 .bar{height:10px;border-radius:6px;background:linear-gradient(90deg,#ffd166,#c2408f);margin:3px 0 9px}
+/* پوسته‌ی تازه */
+:root{--a:#4f6bff;--b:#c2408f}body[data-t="1"]{--a:#0fb37a;--b:#0a7ea4}body[data-t="2"]{--a:#f59e0b;--b:#dc2626}
+body{background:radial-gradient(700px 420px at 100% -5%,color-mix(in srgb,var(--a) 45%,transparent),transparent),radial-gradient(600px 420px at -10% 45%,color-mix(in srgb,var(--b) 35%,transparent),transparent),#070a1a fixed}
+h3{background:linear-gradient(120deg,var(--a),var(--b));box-shadow:0 12px 34px color-mix(in srgb,var(--a) 40%,transparent)}
+.c{border-radius:24px;background:linear-gradient(165deg,#ffffff1a,#ffffff06);border:1px solid #ffffff24}
+.g>*{border-top:3px solid var(--a);border-radius:20px}
+button{border-radius:16px;font-weight:700}input,select,textarea{border-radius:16px}input:focus,select:focus,textarea:focus{outline:2px solid var(--a)}
+nav{left:8px;right:8px;bottom:8px;border-radius:26px;border:1px solid #ffffff24;gap:2px;padding-left:4px;padding-right:4px}nav button{flex:1;min-width:0;margin:0;padding:8px 0;font-size:10px;white-space:nowrap}
+nav button.on,.bar{background:linear-gradient(90deg,var(--a),var(--b))}
+.flt{display:flex;gap:8px}
 </style>
 <h3>🎱 مدیریت ضربه نهایی</h3>
 <div class=c id=login><input id=key type=password placeholder="ADMIN_KEY"><button class=ok onclick="localStorage.k=key.value.trim();load()">ورود</button></div>
 <div id=app hidden>
 <section id=s0></section>
-<section id=s1 hidden><input id=q placeholder="نام، کد یا یادداشت" oninput="draw()"><select id=f onchange="draw()"><option value=all>همه<option value=on>آنلاین<option value=new>تازه‌وارد (۷ روز)<option value=idle>غایب (بیش از ۷ روز)<option value=ban>مسدود<option value=flag>برد مشکوک<option value=note>دارای یادداشت</select><select id=o onchange="draw()"><option value=cups>بیشترین جام<option value=wins>بیشترین برد<option value=seen>آخرین بازدید<option value=coins>بیشترین سکه<option value=born>جدیدترین<option value=week>برد این هفته<option value=month>برد این ماه</select><div class=c><b id=cnt></b><br><button onclick="pickAll()">انتخاب نتایج (تا ۴۰)</button><button onclick="sel.clear();draw()">لغو</button><button class=ok onclick="bulk('gift')">هدیه گروهی</button><button class=no onclick="bulk('ban')">مسدودی گروهی</button></div><div id=list></div></section>
+<section id=s1 hidden><div class=flt><input id=minC type=number placeholder="حداقل جام" oninput="draw()"><input id=minN type=number placeholder="حداقل سکه" oninput="draw()"></div><input id=q placeholder="نام، کد یا یادداشت" oninput="draw()"><select id=f onchange="draw()"><option value=all>همه<option value=on>آنلاین<option value=new>تازه‌وارد (۷ روز)<option value=idle>غایب (بیش از ۷ روز)<option value=ban>مسدود<option value=flag>برد مشکوک<option value=note>دارای یادداشت</select><select id=o onchange="draw()"><option value=cups>بیشترین جام<option value=wins>بیشترین برد<option value=seen>آخرین بازدید<option value=coins>بیشترین سکه<option value=born>جدیدترین<option value=week>برد این هفته<option value=month>برد این ماه</select><div class=c><b id=cnt></b><br><button onclick="pickAll()">انتخاب نتایج (تا ۴۰)</button><button onclick="sel.clear();draw()">لغو</button><button class=ok onclick="bulk('gift')">هدیه گروهی</button><button class=no onclick="bulk('ban')">مسدودی گروهی</button></div><div id=list></div></section>
 <section id=s2 hidden>
 <div class=c><b>پیام و رویداد</b><select id=np onchange="if(np.value)text.value=np.value"><option value="">قالب آماده…</select><button onclick="saveTpl('news')">ذخیره متن به‌عنوان قالب</button><select id=type><option value=news>اعلان<option value=week>رویداد هفتگی<option value=month>رویداد ماهانه</select><textarea id=text rows=3 maxlength=500></textarea><input id=delay type=number placeholder="انتشار اعلان چند ساعت بعد؟ (خالی = الان)"><button class=ok onclick="post(text.value)">ارسال</button><button class=no onclick="ui('این بخش پاک شود؟').then(y=>y&&post(''))">پاک کردن</button></div>
 <div class=c><b>هدیه‌ی همگانی</b><input id=all type=number placeholder="تعداد سکه"><button class=ok onclick="giftAll('week')">فعال‌های هفته</button><button onclick="giftAll('')">همه</button></div></section>
@@ -91,7 +101,7 @@ for(const [id] of ITEMS){if(id==='tbl0'||id==='cue0')continue;const has=p.items.
 o.append(x,el('h3','هدیه به '+p.name),g);document.body.append(o)}
 function sales(){buys.textContent='';buys.append(el('div','تعداد: '+D.buys.length+' • جمع تقریبی: '+D.buys.reduce((a,b)=>a+b.price,0).toLocaleString('fa-IR')+' تومان'));for(const b of D.buys.slice(0,100))buys.append(buyRow(b))}
 function draw(){list.textContent='';const now=Date.now(),test={all:()=>1,on:p=>p.on,new:p=>now-p.born<W,idle:p=>p.seen&&now-p.seen>W,ban:p=>p.ban,flag:p=>p.flag,note:p=>p.note}[f.value];
-found=D.players.filter(p=>test(p)&&(p.name+' '+p.code+' '+p.note).includes(q.value)).sort((a,b)=>b[o.value]-a[o.value]);
+found=D.players.filter(p=>test(p)&&(p.cups||0)>=+minC.value&&(p.coins||0)>=+minN.value&&(p.name+' '+p.code+' '+p.email+' '+p.note).includes(q.value)).sort((a,b)=>b[o.value]-a[o.value]);
 list.append(el('small',found.length+' نتیجه'));
 for(const [title,group] of [['✅ ثبت‌نام با جیمیل',found.filter(p=>p.gm)],['👤 بدون جیمیل',found.filter(p=>!p.gm)]]){list.append(el('h3',title+' • '+group.length+' نفر'));for(const [n,p] of group.slice(0,100).entries()){const d=el('details','','c');d.append(el('summary',(p.on?'🟢 ':'')+p.name+(p.ban?' ⛔':'')+(p.flag?' ⚠️':'')+' • 🏆 '+p.cups+' • برد '+p.wins));d.firstChild.prepend(el('b',(n+1)+'.'));
 const av=el('span',[...p.name][0]||'؟','av');av.style.background='hsl('+p.code%360+' 65% 45%)';d.firstChild.prepend(av);const k=el('input','');k.type='checkbox';k.style.width='auto';k.checked=sel.has(p.code);k.onclick=e=>{e.stopPropagation();k.checked?sel.add(p.code):sel.delete(p.code);count()};d.firstChild.prepend(k);d.append(el('div','هفته '+p.week+' • ماه '+p.month));d.append(el('div','🪙 '+(p.coins===null?'گزارش نشده':p.coins)+' • سطح '+(p.level||'؟')+(p.take?' • کسر در انتظار '+p.take:'')));if(p.items.length){d.append(el('div','🎁 هدیه‌شده:'));d.append(strip(p.items))}const mine=D.buys.filter(b=>b.code===p.code);if(mine.length){d.append(el('div','🛒 خریدها:'));for(const b of mine)d.append(buyRow(b))}
@@ -100,6 +110,7 @@ if(came)d.append(el('div','🎁 با دعوتِ '+came.by+' آمده'));if(broug
 if(p.email)d.append(el('div','✉️ '+p.email));d.append(el('div','کد '+p.code+' • آخرین بازدید: '+when(p.seen)));
 if(p.gift)d.append(el('div','هدیه در انتظار: '+p.gift));if(p.until&&p.ban)d.append(el('div','مسدود تا '+when(p.until)));if(p.note)d.append(el('div','📝 '+p.note));
 const btn=(t,fn,cls)=>{const b=el('button',t,cls);b.onclick=fn;d.append(b)},ask=async(a,m,v)=>{const x=await ui(m,v??'');if(x!==null&&x.trim())act(p.code,a,x.trim())};
+btn('✉️ پیام خصوصی',()=>ask('msg','متن پیام برای '+p.name));
 btn('هدیه سکه',()=>ask('gift','چند سکه؟'),'ok');btn('🎁 هدیه میز/چوب',()=>pick(p),'ok');
 if(p.ban)btn('رفع مسدودی',()=>act(p.code,'ban',false),'ok');else btn('مسدود',async()=>{const h=await ui('چند ساعت؟ (۰ = دائمی، عدد انگلیسی)','24');if(h!==null&&/^[0-9]+$/.test(h))act(p.code,'ban',Number(h))},'no');
 btn('کسر سکه',()=>ask('take','چند سکه کم شود؟'),'no');btn('قطع اتصال',()=>act(p.code,'kick'));btn('یادداشت',()=>ask('note','یادداشت',p.note));btn('تغییر نام',()=>ask('name','نام جدید',p.name));
@@ -161,6 +172,12 @@ for(const x of top){const t=document.createElement('div');t.textContent=x.name+'
 const e=box('🧰 ابزار سریع');e.append(document.createElement('br'));
 btn(e,'کپی فهرست بازیکنان (CSV)',()=>{const csv='name,code,cups,wins\\n'+D.players.map(x=>['"'+String(x.name).replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"',x.code,x.cups||0,x.wins||0].join()).join('\\n');navigator.clipboard.writeText(csv).then(()=>toast('کپی شد'),()=>toast('کپی نشد',1))});
 btn(e,'تازه‌سازی',()=>load());
+btn(e,'🎨 تغییر رنگ پنل',()=>{localStorage.t=(+(localStorage.t||0)+1)%3;document.body.dataset.t=localStorage.t});
+const d0=D.days[D.days.length-1]||{},d1=D.days[D.days.length-2]||{},rep=box('📋 گزارش امروز (نسبت به دیروز)');
+const lines=[['بازی','games'],['بازدید','active'],['ثبت‌نام','born']].map(([n,k])=>{const x=d0[k]||0,y=d1[k]||0;return n+': '+x+'  '+(x>y?'▲ '+(x-y):x<y?'▼ '+(y-x):'— بدون تغییر')});
+for(const l of lines){const t=document.createElement('div');t.textContent=l;rep.append(t)}
+btn(rep,'کپی گزارش',()=>navigator.clipboard.writeText(lines.join('\\n')).then(()=>toast('کپی شد'),()=>toast('کپی نشد',1)));
+document.body.dataset.t=localStorage.t||0;s0.insertBefore(rep,s0.children[1]||null);
 };
 if(localStorage.k)load()
 </script></html>`;

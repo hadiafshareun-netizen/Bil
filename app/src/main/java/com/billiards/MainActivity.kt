@@ -71,7 +71,15 @@ class MainActivity : Activity() {
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
     private val beat = object : Runnable {
         override fun run() {
-            Online.presence(getSharedPreferences("b", MODE_PRIVATE)) { if (::home.isInitialized) home.onlineCount = it }
+            Online.presence(getSharedPreferences("b", MODE_PRIVATE)) {
+                if (::home.isInitialized) home.onlineCount = it
+                val prefs = getSharedPreferences("b", MODE_PRIVATE)
+                val pm = prefs.getString("pm", null)
+                if (pm != null && !isFinishing) {
+                    prefs.edit().remove("pm").apply()
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("پیام مدیر").setMessage(pm).setPositiveButton("باشه", null).show()
+                }
+            }
             ticker.postDelayed(this, 180_000)
         }
     }
