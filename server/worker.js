@@ -14,7 +14,7 @@ export default {
   }
 };
 const banned = u => !!u?.ban && (!u.until || u.until > Date.now());
-const TYPES = new Set(['LV','PIC','NAME','CFG','AIM','AIMS','AIMOFF','PLACE','CHAT','CALL','SHOT','STATE']);
+const TYPES = new Set(['LV','PIC','NAME','CFG','AIM','AIMS','AIMOFF','PLACE','CHAT','MSG','VOICE','CALL','SHOT','STATE']);
 const fa = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', timeZone: 'Asia/Tehran' });
 const day = t => Math.floor((t + 126e5) / 864e5);        // روز به وقت تهران
 const weekKey = t => Math.floor((day(t) - 2) / 7);      // هفته از شنبه
@@ -370,7 +370,7 @@ export class Hub {
     const { count } = await this.online(guest).json();
     const { fees, gid = '', store } = await this.cfg(), { jwt, ...pub } = store;
     const showCount = (await this.cfg()).showCount !== false;
-    return Response.json({ count: showCount ? count : 0, showCount, msg, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
+    return Response.json({ count: showCount ? count : 0, showCount, talk: 1, msg, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -515,7 +515,14 @@ export class Hub {
       a.name = msg.split('|')[1].slice(0, 30); ws.serializeAttachment(a);
     }
     const o = this.peer(ws);
-    if (o && o.readyState === 1) o.send(msg);
+    if (!o || o.readyState !== 1) return;
+    if (!msg.startsWith('MSG|')) return o.send(msg);
+    // پیام دلخواه: کلمات ممنوعِ پنل مدیریت ستاره می‌شوند
+    return this.cfg().then(c => {
+      let text = msg.slice(4, 64);
+      for (const w of c.words) text = text.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '***');
+      if (o.readyState === 1) o.send('MSG|' + text);
+    });
   }
   webSocketClose(ws) { this.drop(ws); }
   webSocketError(ws) { this.drop(ws); }

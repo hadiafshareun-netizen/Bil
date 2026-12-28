@@ -1,6 +1,15 @@
 package com.billiards
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.text.InputFilter
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -11,6 +20,18 @@ import android.widget.Toast
 class GameActivity : Activity() {
     private var mode = 0
     private var vibrate = true
+    private var view: GameView? = null
+    private var voice: Voice? = null
+    private var call = IDLE
+    private var ringDialog: AlertDialog? = null
+    private var afterMic: ((Boolean) -> Unit)? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val ringTimeout: Runnable = Runnable {
+        if (call == CALLING || call == RINGING) {
+            endCall(true)
+            say("تماس پاسخ داده نشد")
+        }
+    }
 
     /** عکس کوچک‌شده تا در یک پیام جا شود */
     private fun encodePhoto(b: android.graphics.Bitmap): String {
@@ -55,6 +76,14 @@ class GameActivity : Activity() {
         v.cueStyle = Profile.equippedCue(prefs)
         v.guideMode = if (prefs.getInt("guide", 1) >= 1) 1 else 0
         v.onExit = { finish() }
+        view = v
+        if (mode == 1) {
+            voice = Voice(applicationContext) { BtLink.send(it) }
+            v.onCallTap = { if (call == IDLE) startCall() else endCall(true) }
+            v.onMuteTap = { voice?.let { it.muted = !it.muted; v.micMuted = it.muted } }
+            v.onTypeChat = { typeChat() }
+            v.onVoice = { onVoice(it) }
+        }
         v.onFeedback = { t -> if (vibrate) vib(if (t == 1) 30L else 120L) }
         // ورودی فقط برای یک دست است؛ برنده جایزه را می‌گیرد، بازنده هیچ
         val fee = intent.getIntExtra("fee", 0)
@@ -67,6 +96,7 @@ class GameActivity : Activity() {
             Toast.makeText(this, "🏆 $text", Toast.LENGTH_LONG).show()
         }
         v.onOver = { winner ->
+            if (mode == 1) endCall(true)
             if (fee > 0) Profile.clearPending(prefs)
             if (fee > 0 && winner != -1) BtLink.send("RESULT|" + if (winner == local) 1 else 0)
             val before = Profile.wallet(prefs)
@@ -100,6 +130,133 @@ class GameActivity : Activity() {
         }
     }
 
+    // ------------------------------------------------------------------ تماس و چت
+    private fun say(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+
+    /** سرور قدیمی با پیام ناشناخته اتصال را قطع می‌کند؛ پس اول مطمئن می‌شویم. بلوتوث سرور ندارد. */
+    private fun canTalk(): Boolean {
+        val ok = BtLink.remote == null || getSharedPreferences("b", MODE_PRIVATE).getBoolean("talk", false)
+        if (!ok) say("برای تماس و چت آنلاین، سرور بازی باید به‌روز شود")
+        return ok
+    }
+
+    private fun setCall(s: Int) {
+        call = s
+        view?.callState = if (s == ACTIVE) 2 else if (s == CALLING) 1 else 0
+        view?.micMuted = voice?.muted == true
+    }
+
+    private fun withMic(then: (Boolean) -> Unit) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) then(true)
+        else {
+            afterMic = then
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7)
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        if (code != 7) return
+        val then = afterMic
+        afterMic = null
+        then?.invoke(results.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+    }
+
+    private fun startCall() {
+        if (view?.game?.over == true || !canTalk()) return
+        withMic { ok ->
+            if (!ok) say("بدون اجازه‌ی میکروفون تماس ممکن نیست")
+            else if (call == IDLE) {
+                setCall(CALLING)
+                BtLink.send("VOICE|REQ")
+                handler.postDelayed(ringTimeout, 30_000)
+            }
+        }
+    }
+
+    private fun onVoice(parts: List<String>) {
+        when (parts.getOrNull(1)) {
+            "D" -> if (call == ACTIVE) voice?.play(parts.getOrElse(2) { "" })
+            "REQ" -> if (call == IDLE) ring() else if (call == CALLING) connect(true)
+            "OK" -> if (call == CALLING) connect(false) else if (call == IDLE) BtLink.send("VOICE|END")
+            "END" -> if (call != IDLE) {
+                endCall(false)
+                say("تماس پایان یافت")
+            }
+        }
+    }
+
+    private fun ring() {
+        if (view?.game?.over == true || isFinishing) return
+        setCall(RINGING)
+        handler.postDelayed(ringTimeout, 30_000)
+        ringDialog = AlertDialog.Builder(this)
+            .setTitle("📞 تماس صوتی")
+            .setMessage("حریف می‌خواهد با شما صحبت کند.")
+            .setCancelable(false)
+            .setPositiveButton("قبول") { _, _ ->
+                withMic { ok ->
+                    if (call == RINGING) {
+                        if (ok) connect(true) else {
+                            endCall(true)
+                            say("بدون اجازه‌ی میکروفون تماس ممکن نیست")
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("رد") { _, _ -> endCall(true) }
+            .create()
+        ringDialog?.setOnDismissListener { Ui.fullscreen(this) }
+        ringDialog?.show()
+    }
+
+    private fun connect(answer: Boolean) {
+        handler.removeCallbacks(ringTimeout)
+        if (voice?.start() != true) {
+            endCall(true)
+            say("میکروفون در دسترس نیست")
+            return
+        }
+        setCall(ACTIVE)
+        volumeControlStream = AudioManager.STREAM_VOICE_CALL
+        if (answer) BtLink.send("VOICE|OK")
+    }
+
+    private fun endCall(tell: Boolean) {
+        if (call == IDLE) return
+        handler.removeCallbacks(ringTimeout)
+        ringDialog?.dismiss()
+        ringDialog = null
+        voice?.stop()
+        voice?.muted = false
+        volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE
+        setCall(IDLE)
+        if (tell) BtLink.send("VOICE|END")
+    }
+
+    private fun typeChat() {
+        if (!canTalk()) return
+        val input = EditText(this)
+        input.hint = "پیام شما (حداکثر ۶۰ حرف)"
+        input.filters = arrayOf(InputFilter.LengthFilter(60))
+        input.setSingleLine()
+        input.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        val d = AlertDialog.Builder(this)
+            .setView(input)
+            .setPositiveButton("ارسال") { _, _ -> view?.sendText(input.text.toString()) }
+            .setNegativeButton("لغو", null)
+            .create()
+        d.setOnDismissListener { Ui.fullscreen(this) }
+        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        d.show()
+        input.requestFocus()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        endCall(true)   // میکروفون در پس‌زمینه روشن نمی‌ماند
+    }
+
     @Suppress("DEPRECATION")
     private fun vib(ms: Long) {
         try {
@@ -107,6 +264,13 @@ class GameActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
             else v.vibrate(ms)
         } catch (e: Exception) { }
+    }
+
+    companion object {
+        private const val IDLE = 0
+        private const val CALLING = 1
+        private const val RINGING = 2
+        private const val ACTIVE = 3
     }
 
     override fun onDestroy() {

@@ -31,7 +31,7 @@ object BtLink {
     private val pending = ArrayList<String>()
     var onClosed: (() -> Unit)? = null
     /** وقتی بازی آنلاین است، پیام‌ها از این مسیر فرستاده می‌شوند */
-    var remote: ((String) -> Unit)? = null
+    @Volatile var remote: ((String) -> Unit)? = null
 
     fun receive(line: String) {
         try { dispatch(line) } catch (e: Exception) { }
