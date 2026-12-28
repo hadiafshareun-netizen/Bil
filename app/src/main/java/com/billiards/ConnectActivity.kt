@@ -129,6 +129,7 @@ class ConnectActivity : Activity() {
         back.setOnClickListener { finish() }
         col.addView(back, full(d(18)))
         setContentView(scroll)
+        Ui.addNav(this)
 
         hostBtn.setOnClickListener { ready { doHost() } }
         scanBtn.setOnClickListener { ready { doScan() } }

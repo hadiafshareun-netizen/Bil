@@ -44,7 +44,15 @@ nav button.on,.bar{background:linear-gradient(90deg,var(--a),var(--b))}
 <div class=c><b>بازیابی پشتیبان</b><textarea id=bk rows=3 placeholder="متن پشتیبان را اینجا بچسبانید"></textarea><button class=no onclick="restore()">بازیابی برد و یادداشت</button></div>
 <div class=c><label><input type=checkbox id=auto style="width:auto"> تازه‌سازی خودکار داشبورد هر ۳۰ ثانیه</label></div>
 <div class=c><b>حالت تعمیرات</b><br><small>بازی آنلاین جدید بسته می‌شود</small><br><button id=mb onclick="toggle()"></button></div>
-<div class=c><b>کلمات ممنوع در نام</b><textarea id=words rows=3 placeholder="با ویرگول جدا کنید"></textarea><button onclick="act('','words',words.value)">ذخیره</button></div>
+<div class=c><b>📞 تماس و 💬 چت</b><br>
+<label><input type=checkbox id=tcalls style="width:auto"> تماس صوتی فعال</label><br>
+<label><input type=checkbox id=tcu style="width:auto" onchange="talkLock()"> تماس رایگان نامحدود</label><br><small>تعداد تماس رایگان هر روز</small><input id=tcd type=number min=1>
+<label><input type=checkbox id=textra style="width:auto" onchange="talkLock()"> فروش تماس اضافه با سکه</label><br><small>حداکثر تماس اضافه در روز</small><input id=tmax type=number><small>قیمت هر تماس اضافه (سکه)</small><input id=tprice type=number><hr>
+<label><input type=checkbox id=tchat style="width:auto"> چت فعال</label><br>
+<label><input type=checkbox id=tdu style="width:auto" onchange="talkLock()"> پیام روزانه نامحدود</label><br><small>سقف پیام هر نفر در روز</small><input id=tdd type=number min=1>
+<label><input type=checkbox id=tgu style="width:auto" onchange="talkLock()"> پیام در هر بازی نامحدود</label><br><small>سقف پیام هر نفر در هر بازی</small><input id=tgg type=number min=1>
+<button class=ok onclick="saveTalk()">ذخیره</button></div>
+<div class=c><b>کلمات ممنوع در نام و چت</b><textarea id=words rows=3 placeholder="با ویرگول جدا کنید"></textarea><button onclick="act('','words',words.value)">ذخیره</button></div>
 <div class=c><b>رنگ برنامه</b><br><button onclick="theme(0)">بنفش</button><button class=ok onclick="theme(130)">سبزآبی</button><button class=no onclick="theme(90)">گرم</button></div>
 <div class=c><b>ورودی‌های مسابقه آنلاین</b><br><small>۱ تا ۸ گزینه</small><div id=fl></div><button onclick="addFee('')">➕ گزینه‌ی جدید</button><button class=ok onclick="saveShop()">ذخیره</button></div>
 <div class=c><b>🚚 انتقال سرور</b><button onclick="exportAll()">کپی خروجی کامل</button><textarea id=imp rows=3 placeholder="خروجی کامل را اینجا بچسبانید"></textarea><button class=no onclick="importAll()">ورود به این سرور</button></div>
@@ -87,10 +95,10 @@ async function giftAll(who){const n=Number(all.value);if(n>0&&await ui(n+' سک�
 function dash(){s0.textContent='';const P=D.players,g=el('div','','g'),t=D.days[364];
 for(const [n,v] of [['آنلاین',D.online],['بازیکنان',P.length],['فعال امروز',t.active],['جدید امروز',t.born],['بازی امروز',t.games],['مشکوک',P.filter(p=>p.flag).length],['کل سکه‌ها',P.reduce((a,p)=>a+(p.coins||0),0).toLocaleString('fa-IR')],['میانگین سکه',Math.round(P.reduce((a,p)=>a+(p.coins||0),0)/Math.max(1,P.filter(p=>p.coins!==null).length))],['گزارش سکه',P.filter(p=>p.coins!==null).length+' نفر']]){const c=el('div',n,'c');c.prepend(el('b',v));g.append(c)}
 s0.append(g);
-const seg=el('div','','c');for(const [v,n] of [[7,'هفتگی'],[30,'ماهانه'],[365,'سالانه']]){const b=el('button',n,v===range?'ok':'');b.onclick=()=>{range=v;dash()};seg.append(b)}s0.append(seg);
-for(const [k,n] of [['games','بازی‌ها'],['active','بازدید روزانه'],['born','ثبت‌نام']]){let a=D.days.slice(-range).map(d=>d[k]);if(range===365)a=Array.from({length:12},(_,i)=>D.days.slice(5+i*30,35+i*30).reduce((x,d)=>x+d[k],0));
-if(localStorage.ln){const c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0),'c');c.append(line(a));s0.append(c);continue}
-const c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0),'c'),b=el('div','','bars'),max=Math.max(1,...a);for(const v of a){const i=el('i','');i.style.height=v/max*100+'%';i.onclick=()=>toast(n+': '+v);b.append(i)}c.append(b,el('small','بیشینه: '+max+(range===365?' • هر ستون ۳۰ روز':'')));s0.append(c)}
+const seg=el('div','📅 بازه‌ی نمودارها (۲ تا ۳۶۵ روز)','c'),days=el('input','');days.type='number';days.min=2;days.max=365;days.value=range;seg.append(days);
+const setRange=v=>{range=Math.min(365,Math.max(2,Math.floor(Number(v))||7));localStorage.range=range;dash()};days.onchange=()=>setRange(days.value);
+for(const v of [7,14,30,90,365]){const b=el('button',v+' روز',v===range?'ok':'');b.onclick=()=>setRange(v);seg.append(b)}s0.append(seg);
+for(const [k,n,col] of [['games','🎱 بازی‌ها','#5ee7ff'],['active','👀 بازدید روزانه','#2ee59d'],['born','🆕 ثبت‌نام','#c58bff']]){const a=D.days.slice(-range).map(d=>d[k]||0),c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0).toLocaleString('fa-IR'),'c');c.append(line(a,col));s0.append(c)}
 const r=el('div','میزهای زنده','c');for(const fee of D.cfg.fees){const x=D.rooms[fee]||{play:0,wait:0};r.append(el('div','ورودی '+fee+': '+x.play/2+' بازی، '+x.wait+' منتظر'))}
 const b=el('button','تازه‌سازی');b.onclick=load;s0.append(r,b)}
 function thumb(id,size){const i=el('img','');i.src='/thumbs/'+(/^(tbl|cue)/.test(id)?id:'coin')+'.webp';i.loading='lazy';i.style.cssText='width:'+size+'px;height:'+size+'px;object-fit:contain;flex:none';return i}
@@ -119,11 +127,14 @@ btn('کسر سکه',()=>ask('take','چند سکه کم شود؟'),'no');btn('ق�
 btn('اصلاح برد',()=>ask('wins','تعداد برد (برد هفته و ماه صفر می‌شود)',p.wins),'no');
 if(p.flag)btn('رفع نشان مشکوک',()=>act(p.code,'clear'));list.append(d)}}count()}
 async function toggle(){const v=!D.cfg.maint;if(await ui(v?'بازی آنلاین بسته شود؟':'بازی آنلاین باز شود؟'))act('','maint',v)}
-function tools(){mb.textContent=D.cfg.maint?'روشن است — خاموش کن':'خاموش است — روشن کن';mb.className=D.cfg.maint?'no':'ok';words.value=D.cfg.words.join('، ');
-log.textContent='گزارش کارهای مدیر';const N={gift:'هدیه',giftall:'هدیه همگانی',ban:'مسدودی',wins:'اصلاح برد',note:'یادداشت',name:'تغییر نام',kick:'قطع اتصال',clear:'رفع نشان',maint:'تعمیرات',words:'فیلتر نام',top:'جایزه برترین‌ها',restore:'بازیابی',newsedit:'ویرایش اعلان',newsdel:'حذف اعلان',attend:'حاضری',chsave:'چالش',chdel:'حذف چالش',tpsave:'قالب',tpdel:'حذف قالب',take:'کسر سکه',rsave:'رویداد رقابتی',rdel:'حذف رویداد',rend:'پایان رویداد',shop:'قیمت‌ها'};
+function talkLock(){tcd.disabled=tcu.checked;textra.disabled=tcu.checked;tmax.disabled=tprice.disabled=tcu.checked||!textra.checked;tdd.disabled=tdu.checked;tgg.disabled=tgu.checked}
+async function saveTalk(){if((!tcu.checked&&!(tcd.value>0))||(!tdu.checked&&!(tdd.value>0))||(!tgu.checked&&!(tgg.value>0)))return toast('عدد سقف را بنویسید یا نامحدود را بزنید',true);await act('','talk',{chat:tchat.checked,chatDaily:tdu.checked?0:tdd.value,chatGame:tgu.checked?0:tgg.value,calls:tcalls.checked,callDaily:tcu.checked?0:tcd.value,extra:textra.checked,extraMax:tmax.value,price:tprice.value});toast('ذخیره شد')}
+function talkForm(){const t=D.cfg.talk;tcalls.checked=t.calls;tcu.checked=!t.callDaily;tcd.value=t.callDaily||'';textra.checked=t.extra;tmax.value=t.extraMax;tprice.value=t.price;tchat.checked=t.chat;tdu.checked=!t.chatDaily;tdd.value=t.chatDaily||'';tgu.checked=!t.chatGame;tgg.value=t.chatGame||'';talkLock()}
+function tools(){talkForm();mb.textContent=D.cfg.maint?'روشن است — خاموش کن':'خاموش است — روشن کن';mb.className=D.cfg.maint?'no':'ok';words.value=D.cfg.words.join('، ');
+log.textContent='گزارش کارهای مدیر';const N={gift:'هدیه',giftall:'هدیه همگانی',ban:'مسدودی',wins:'اصلاح برد',note:'یادداشت',name:'تغییر نام',kick:'قطع اتصال',clear:'رفع نشان',maint:'تعمیرات',words:'کلمات ممنوع',talk:'تماس و چت',top:'جایزه برترین‌ها',restore:'بازیابی',newsedit:'ویرایش اعلان',newsdel:'حذف اعلان',attend:'حاضری',chsave:'چالش',chdel:'حذف چالش',tpsave:'قالب',tpdel:'حذف قالب',take:'کسر سکه',rsave:'رویداد رقابتی',rdel:'حذف رویداد',rend:'پایان رویداد',shop:'قیمت‌ها'};
 for(const l of D.log.slice(0,30))log.append(el('div',when(l.t)+' • '+N[l.action]+' '+l.code+' '+l.value))}
 async function backup(){try{await navigator.clipboard.writeText(JSON.stringify(D.players));toast('کپی شد')}catch(e){toast('کپی نشد',true)}}
-let range=7,edit='',redit='';
+let range=Number(localStorage.range)||30,edit='',redit='';
 async function exportAll(){try{const d=await api('/admin/act',{action:'export'});await navigator.clipboard.writeText(JSON.stringify(d));toast('خروجی کامل کپی شد')}catch(e){fail(e)}}
 async function importAll(){if(imp.value&&await ui('اطلاعات این سرور بازنویسی شود؟')){await act('','import',imp.value);imp.value=''}}
 const ITEMS=[["tbl0","کلاسیک سبز",0],["tbl1","فیروزه نئونی",60],["tbl2","آبی سلطنتی",70],["tbl3","بنفش نئون",90],["tbl4","یخ‌زده",90],["tbl5","شرابی اشرافی",100],["tbl6","گدازه",120],["tbl8","آبنوس سبز",80],["tbl9","آرکید نئون",130],["tbl10","فیروزه باستانی",120],["tbl11","کهکشان بنفش",160],["tbl12","زمرد برگی",140],["tbl13","فولاد صنعتی",90],["tbl14","کریستال یخی",130],["tbl15","موج آبی",120],["tbl17","ارغوانی گوتیک",150],["tbl18","کاشی ایرانی",170],["tbl19","نیمه‌شب کروم",100],["tbl20","غروب نارنجی",110],["tbl21","قرمز کربنی",130],["tbl22","آرت‌دکو آبی",180],["tbl23","الماس سیاه",200],["tbl25","سیاه و سفید",150],["tbl26","زمرد سلطنتی",220],["tbl27","زرد سلطنتی",190],["tbl28","فولاد یخی",110],["tbl29","آبی کروم",100],["tbl30","آبی و عاج",140],["tbl31","آمتیست کریستال",170],["tbl32","مس صنعتی",130],["tbl33","گل‌سرخ",120],["tbl34","شبکه‌ی نئونی",150],["tbl35","بلوط سبز",100],["tbl36","سبز گردویی",90],["tbl37","مسابقه‌ای سیاه",160],["tbl38","کهربایی فیروزه‌ای",180],["cue0","کلاسیک افرا و آبنوس",0],["cue1","آبی اقیانوسی",30],["cue2","الماس سرمه‌ای",40],["cue3","گردوی طلایی",50],["cue4","ماهون شرابی",60],["cue5","ستاره بنفش",80],["cue6","زمرد برگی",90],["cue7","صدف مروارید",100],["cue8","کربن آبی",120],["cue9","بنفش سایبری",140],["cue10","نقره‌ای آینده",160],["cue11","سیاه و سبز لیمویی",180],["cue12","یخی الماسی",70],["cue13","سیاه و کهربایی",75],["cue14","صورتی و بنفش",80],["cue15","سیاه و سفید مارپیچ",85],["cue16","گردو و سبز تیره",90],["cue17","افرای آبی",95],["cue18","مرجانی و فیروزه‌ای",100],["cue19","رعد بنفش",150],["cue20","سایبر نئون",170],["cue21","آتشین",190],["cue22","نئون آبی",200],["cue23","اژدهای زمردین",220],["cue24","یاقوت سرخ",230],["cue25","رعد سفید و آبی",210],["cue26","کهکشان بنفش",240],["cue27","یخ بلورین",210],["cue28","موج آبی",160],["cue29","عاج و طلا",250],["cue30","کربن سبز",140],["cue31","موج طلایی",200],["cue32","افرای یاقوتی آبی",130],["cue33","گدازه صورتی",170],["cue34","شفق قطبی",190],["cue35","آمتیست",180],["cue36","ملاکیت و ماهگونی",230],["cue37","کهربا و فیروزه",220],["cue38","صدف سیاه",200],["cue39","سبز مسابقه",110],["cue40","رز یاقوتی",240],["cue41","رعد یاقوت آبی",210],["cue42","هولوگرام",230],["cue43","سرمه‌ای و گردو",150],["cue44","موج مروارید",250],["cue45","سبز لیزری",180]];
@@ -163,14 +174,22 @@ mine.textContent='';for(const t of D.cfg.templates)row(mine,t.title,t.kind==='ch
 if(localStorage.h)theme(Number(localStorage.h));
 
 
-function line(a){const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg'),max=Math.max(1,...a.filter(v=>v!=null));
-const tag=(t,o)=>{const e=document.createElementNS(N,t);for(const k in o)e.setAttribute(k,o[k]);s.append(e);return e};
-s.setAttribute('viewBox','0 0 300 110');s.style.cssText='width:100%;direction:ltr';
-const pt=a.map((v,i)=>v==null?null:[a.length>1?6+i*288/(a.length-1):150,100-v/max*90,v]).filter(Boolean);
-for(const y of [10,55,100])tag('line',{x1:0,x2:300,y1:y,y2:y,stroke:'#ffffff1f'});
-tag('polyline',{points:pt.map(q=>q[0]+','+q[1]).join(' '),fill:'none',stroke:'#ffd166','stroke-width':2.5,'stroke-linejoin':'round'});
-for(const q of pt)tag('circle',{cx:q[0],cy:q[1],r:pt.length>60?1.2:3,fill:'#fff'}).onclick=()=>toast(q[2].toLocaleString('fa-IR'));
-const w=document.createElement('div'),m=document.createElement('small');m.textContent='بیشینه: '+max.toLocaleString('fa-IR');w.append(s,m);return w}
+function line(a,col){col=col||'#ffd166';const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg'),have=a.filter(v=>v!=null),w=document.createElement('div');
+if(!have.length){w.textContent='هنوز داده‌ای برای این بازه ثبت نشده';return w}
+const top=Math.max(1,...have),fa=v=>Math.round(v).toLocaleString('fa-IR'),date=i=>new Date(Date.now()-(a.length-1-i)*864e5).toLocaleDateString('fa-IR',{month:'short',day:'numeric'});
+const tag=(t,o,txt)=>{const e=document.createElementNS(N,t);for(const k in o)e.setAttribute(k,o[k]);if(txt!=null)e.textContent=txt;s.append(e);return e};
+s.setAttribute('viewBox','0 0 320 170');s.style.cssText='width:100%;direction:ltr;touch-action:pan-y;margin-top:8px';
+const X=i=>a.length>1?44+i*268/(a.length-1):178,Y=v=>140-v/top*125;
+for(const f of top<2?[0,1]:[0,.5,1]){tag('line',{x1:44,x2:312,y1:Y(top*f),y2:Y(top*f),stroke:'#ffffff22','stroke-dasharray':'3 4'});tag('text',{x:40,y:Y(top*f)+3,fill:'#aab4e0','font-size':9,'text-anchor':'end'},fa(top*f))}
+for(const i of [...new Set([0,Math.floor((a.length-1)/2),a.length-1])])tag('text',{x:X(i),y:158,fill:'#aab4e0','font-size':9,'text-anchor':i===0?'start':i===a.length-1?'end':'middle'},date(i));
+const pt=a.map((v,i)=>v==null?null:[X(i),Y(v),v,i]).filter(Boolean),path='M'+pt.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' L');
+tag('path',{d:path+' L'+pt[pt.length-1][0]+' 140 L'+pt[0][0]+' 140 Z',fill:col,opacity:.16});
+tag('path',{d:path,fill:'none',stroke:col,'stroke-width':2.4,'stroke-linejoin':'round','stroke-linecap':'round'});
+if(pt.length<=45)for(const q of pt)tag('circle',{cx:q[0],cy:q[1],r:2.6,fill:col});
+const mark=tag('line',{x1:0,x2:0,y1:10,y2:140,stroke:'#fff',opacity:0}),dot=tag('circle',{r:4.5,fill:'#fff',stroke:col,'stroke-width':2,opacity:0}),info=document.createElement('small');
+const last=pt[pt.length-1];info.textContent='آخرین: '+fa(last[2])+' • بیشینه: '+fa(top)+' • میانگین: '+fa(have.reduce((x,y)=>x+y,0)/have.length)+' • برای دیدن هر روز لمس کنید';
+s.onclick=s.onpointermove=e=>{const r=s.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*320,q=pt.reduce((b,p)=>Math.abs(p[0]-x)<Math.abs(b[0]-x)?p:b);mark.setAttribute('x1',q[0]);mark.setAttribute('x2',q[0]);mark.setAttribute('opacity',.35);dot.setAttribute('cx',q[0]);dot.setAttribute('cy',q[1]);dot.setAttribute('opacity',1);info.textContent=date(q[3])+': '+fa(q[2])};
+w.append(s,info);return w}
 const baseDash=dash;
 dash=function(){baseDash();
 const box=(title)=>{const c=document.createElement('div');c.className='c';const b=document.createElement('b');b.textContent=title;c.append(b);s0.append(c);return c};
@@ -182,12 +201,11 @@ for(const x of top){const t=document.createElement('div');t.textContent=x.name+'
 const e=box('🧰 ابزار سریع');e.append(document.createElement('br'));
 btn(e,'کپی فهرست بازیکنان (CSV)',()=>{const csv='name,code,cups,wins\\n'+D.players.map(x=>['"'+String(x.name).replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"',x.code,x.cups||0,x.wins||0].join()).join('\\n');navigator.clipboard.writeText(csv).then(()=>toast('کپی شد'),()=>toast('کپی نشد',1))});
 btn(e,'تازه‌سازی',()=>load());
-btn(e,localStorage.ln?'📊 نمودار ستونی':'📈 نمودار خطی',()=>{localStorage.ln=localStorage.ln?'':'1';dash()});
 const reg=D.players.filter(x=>x.gm).length,idle=D.players.filter(x=>!x.played&&!x.wins&&!x.cups),u=box('👥 وضعیت ثبت‌نام');
 for(const l of ['با جیمیل: '+reg,'بدون ثبت‌نام: '+(D.players.length-reg),'بدون فعالیت (هیچ بازی آنلاین): '+idle.length]){const t=document.createElement('div');t.textContent=l;u.append(t)}
 const dt=document.createElement('details'),sm=document.createElement('summary');sm.textContent='فهرست بدون فعالیت';dt.append(sm);
 for(const x of idle.slice(0,200)){const t=document.createElement('div');t.textContent=x.name+' ('+x.code+')';dt.append(t)}u.append(dt);
-for(const [k,n] of [['coins','💰 کل سکه‌ها'],['avg','⚖️ میانگین سکه']]){const c=box(n+' (روزانه)');c.append(line(D.days.slice(-range).map(d=>d[k])))}
+for(const [k,n] of [['coins','💰 کل سکه‌ها'],['avg','⚖️ میانگین سکه']]){const c=box(n+' (روزانه)');c.append(line(D.days.slice(-range).map(d=>d[k]),k==='coins'?'#ffd166':'#ff8fa3'))}
 s0.insertBefore(u,s0.children[1]||null);
 btn(e,'🎨 تغییر رنگ پنل',()=>{localStorage.t=(+(localStorage.t||0)+1)%3;document.body.dataset.t=localStorage.t});
 const d0=D.days[D.days.length-1]||{},d1=D.days[D.days.length-2]||{},rep=box('📋 گزارش امروز (نسبت به دیروز)');

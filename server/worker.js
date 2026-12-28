@@ -14,6 +14,17 @@ export default {
   }
 };
 const banned = u => !!u?.ban && (!u.until || u.until > Date.now());
+const TALK = { chat: true, chatDaily: 0, chatGame: 0, calls: true, callDaily: 0, extra: false, extraMax: 3, price: 100 };
+const BAD = 'کیر کیری کون کونی کسکش کصکش کسخل کصخل کسمغز کسننه کصننه جنده جاکش دیوث قحبه مادرجنده مادرقحبه حرومزاده حرامزاده پدرسگ پدرسوخته لاشی گوه گایید گاییدم گاییدمت بیناموس fuck fucker fucking shit bitch asshole dick pussy whore cunt motherfucker kir kos koon kooni jende koskesh kosnane'.split(' ');
+const SUF = ['', 'ها', 'های', 'ی', 'ت', 'م', 'ش', 'تون', 'تو', 'مون', 'شون', 'ا'];
+const norm = s => s.toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[\u200c\u0640\p{Mn}]/gu, '').replace(/(.)\1+/gu, '$1');
+export function clean(text, extra = []) {
+  const words = new Set([...BAD, ...extra.filter(w => !w.includes(' '))].map(norm).filter(Boolean)), whole = norm(text);
+  if (extra.some(w => w.includes(' ') && whole.includes(norm(w)))) return '***';
+  const bad = t => { const n = norm(t); return SUF.some(s => n.endsWith(s) && words.has(n.slice(0, n.length - s.length))) || [...words].some(w => w.length >= 5 && n.includes(w)); };
+  return text.replace(/(?<![\p{L}\p{M}\p{N}])\p{L}(?:[^\p{L}\p{N}]+\p{L}(?![\p{L}\p{M}\p{N}])){2,}/gu, m => bad(m.replace(/[^\p{L}]/gu, '')) ? '***' : m)
+    .replace(/[\p{L}\p{M}\p{N}\u200c]+/gu, m => bad(m) ? '***' : m);
+}
 const TYPES = new Set(['LV','PIC','NAME','CFG','AIM','AIMS','AIMOFF','PLACE','CHAT','MSG','VOICE','CALL','SHOT','STATE']);
 const fa = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', timeZone: 'Asia/Tehran' });
 const day = t => Math.floor((t + 126e5) / 864e5);        // روز به وقت تهران
@@ -68,7 +79,7 @@ export class Hub {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { const c = { maint: false, words: [], attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; return c; }
+  async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { ...TALK, ...c.talk }; return c; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
@@ -291,6 +302,10 @@ export class Hub {
         if (old) Object.assign(old, item); else if (list.length < 30) list.push(item);
       }
       await db.put('cfg', c);
+    } else if (action === 'talk') {
+      const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
+      c.talk = { chat: !!value?.chat, chatDaily: int(value?.chatDaily), chatGame: int(value?.chatGame), calls: !!value?.calls, callDaily: int(value?.callDaily), extra: !!value?.extra, extraMax: int(value?.extraMax), price: int(value?.price) };
+      await db.put('cfg', c);
     } else if (action === 'maint' || action === 'words') {
       const c = await this.cfg();
       if (action === 'maint') c.maint = !!value; else c.words = String(value).split(/[,،\n]/).map(w => w.trim().toLowerCase()).filter(Boolean).slice(0, 200);
@@ -370,7 +385,7 @@ export class Hub {
     const { count } = await this.online(guest).json();
     const { fees, gid = '', store } = await this.cfg(), { jwt, ...pub } = store;
     const showCount = (await this.cfg()).showCount !== false;
-    return Response.json({ count: showCount ? count : 0, showCount, talk: 1, msg, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
+    return Response.json({ count: showCount ? count : 0, showCount, talk: 1, rules: (await this.cfg()).talk, words: (await this.cfg()).words, msg, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -516,12 +531,16 @@ export class Hub {
     }
     const o = this.peer(ws);
     if (!o || o.readyState !== 1) return;
-    if (!msg.startsWith('MSG|')) return o.send(msg);
-    // پیام دلخواه: کلمات ممنوعِ پنل مدیریت ستاره می‌شوند
+    const chat = msg.startsWith('MSG|') || msg.startsWith('CHAT|');
+    if (!chat && msg !== 'VOICE|REQ') return o.send(msg);
+    // قانون‌های پنل: خاموش بودن تماس و چت، سقف پیام هر بازی و کلمات ممنوع
     return this.cfg().then(c => {
-      let text = msg.slice(4, 64);
-      for (const w of c.words) text = text.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '***');
-      if (o.readyState === 1) o.send('MSG|' + text);
+      if (o.readyState !== 1) return;
+      if (!chat) return c.talk.calls ? o.send(msg) : ws.send('VOICE|END');
+      const a = ws.deserializeAttachment();
+      a.chats = (a.chats || 0) + 1; ws.serializeAttachment(a);
+      if (!c.talk.chat || (c.talk.chatGame && a.chats > c.talk.chatGame)) return;
+      o.send(msg.startsWith('CHAT|') ? msg : 'MSG|' + clean(msg.slice(4, 64), c.words));
     });
   }
   webSocketClose(ws) { this.drop(ws); }

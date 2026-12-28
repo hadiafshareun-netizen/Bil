@@ -27,6 +27,31 @@ object Ui {
         return b
     }
 
+    /** دکمه‌های برگشت و بستن (رفتن به خانه) بالای صفحه */
+    fun addNav(a: Activity) {
+        val root = a.findViewById<android.view.ViewGroup>(android.R.id.content)
+        root.getChildAt(0)?.let { it.setPadding(it.paddingLeft, it.paddingTop + dp(a, 44), it.paddingRight, it.paddingBottom) }
+        fun chip(text: String, side: Int, onClick: () -> Unit) {
+            val t = android.widget.TextView(a)
+            t.text = text
+            t.textSize = 15f
+            t.setTextColor(Color.WHITE)
+            t.gravity = android.view.Gravity.CENTER
+            t.typeface = Typeface.DEFAULT_BOLD
+            t.background = glass(a, 20)
+            t.setPadding(dp(a, 16), 0, dp(a, 16), 0)
+            t.setOnClickListener { onClick() }
+            val lp = android.widget.FrameLayout.LayoutParams(-2, dp(a, 40), android.view.Gravity.TOP or side)
+            lp.setMargins(dp(a, 12), dp(a, 30), dp(a, 12), 0)
+            a.addContentView(t, lp)
+        }
+        chip("برگشت ›", android.view.Gravity.RIGHT) { a.finish() }
+        chip("✕ بستن", android.view.Gravity.LEFT) {
+            a.startActivity(Intent(a, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            a.finish()
+        }
+    }
+
     fun background(): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF071B33.toInt(), 0xFF0B5A3C.toInt()))
 

@@ -34,6 +34,7 @@ class StoreActivity : ComponentActivity() {
         col.setPadding(d(14), d(52), d(14), d(24))
         scroll.addView(col)
         setContentView(scroll)
+        Ui.addNav(this)
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
         shop = Shop(this, prefs) { if (!isFinishing && !isDestroyed) build() }
         build()

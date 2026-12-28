@@ -204,6 +204,7 @@ class ProfileActivity : Activity() {
         back.setOnClickListener { finish() }
         col.addView(back, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(12) })
         setContentView(scroll)
+        Ui.addNav(this)
     }
 
     private fun avatarName(id: Int) = if (id < 0) "عکس من" else AvatarArt.NAMES[id.coerceIn(0, AvatarArt.COUNT - 1)]

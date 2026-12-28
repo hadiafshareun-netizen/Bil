@@ -10,6 +10,12 @@ import android.os.Looper
 import android.text.InputFilter
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.Button
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.view.View
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -24,6 +30,10 @@ class GameActivity : Activity() {
     private var voice: Voice? = null
     private var call = IDLE
     private var ringDialog: AlertDialog? = null
+    private var chatLog: TextView? = null
+    private val history = ArrayList<String>()
+    private var chatsInGame = 0
+    private val store by lazy { getSharedPreferences("b", MODE_PRIVATE) }
     private var afterMic: ((Boolean) -> Unit)? = null
     private val handler = Handler(Looper.getMainLooper())
     private val ringTimeout: Runnable = Runnable {
@@ -77,6 +87,8 @@ class GameActivity : Activity() {
         v.guideMode = if (prefs.getInt("guide", 1) >= 1) 1 else 0
         v.onExit = { finish() }
         view = v
+        v.onExitTap = { confirmExit() }
+        v.onChatLine = { mine, t -> addLine(mine, t) }
         if (mode == 1) {
             voice = Voice(applicationContext) { BtLink.send(it) }
             v.onCallTap = { if (call == IDLE) startCall() else endCall(true) }
@@ -164,6 +176,12 @@ class GameActivity : Activity() {
 
     private fun startCall() {
         if (view?.game?.over == true || !canTalk()) return
+        val r = Talk.rules(store)
+        if (!r.calls) { say("تماس فعلاً غیرفعال است"); return }
+        if (r.callDaily > 0 && Talk.used(store, "callsUsed") >= r.callDaily + Talk.used(store, "callsBought")) {
+            offerExtra(r)
+            return
+        }
         withMic { ok ->
             if (!ok) say("بدون اجازه‌ی میکروفون تماس ممکن نیست")
             else if (call == IDLE) {
@@ -172,6 +190,28 @@ class GameActivity : Activity() {
                 handler.postDelayed(ringTimeout, 30_000)
             }
         }
+    }
+
+    private fun offerExtra(r: Talk.Rules) {
+        if (!r.extra || Talk.used(store, "callsBought") >= r.extraMax) {
+            say("تماس‌های امروز شما تمام شده است")
+            return
+        }
+        val d = AlertDialog.Builder(this)
+            .setTitle("تماس‌های رایگان امروز تمام شد")
+            .setMessage("یک تماس اضافه با ${r.price} سکه؟ (موجودی: ${Profile.wallet(store)})")
+            .setPositiveButton("خرید") { _, _ ->
+                if (Profile.wallet(store) < r.price) say("سکه کافی نیست")
+                else {
+                    store.edit().putInt("wallet", Profile.wallet(store) - r.price).apply()
+                    Talk.add(store, "callsBought")
+                    startCall()
+                }
+            }
+            .setNegativeButton("نه", null)
+            .create()
+        d.setOnDismissListener { Ui.fullscreen(this) }
+        d.show()
     }
 
     private fun onVoice(parts: List<String>) {
@@ -188,6 +228,7 @@ class GameActivity : Activity() {
 
     private fun ring() {
         if (view?.game?.over == true || isFinishing) return
+        if (!Talk.rules(store).calls) { BtLink.send("VOICE|END"); return }
         setCall(RINGING)
         handler.postDelayed(ringTimeout, 30_000)
         ringDialog = AlertDialog.Builder(this)
@@ -218,6 +259,7 @@ class GameActivity : Activity() {
             return
         }
         setCall(ACTIVE)
+        if (!answer) Talk.add(store, "callsUsed")   // فقط تماس‌گیرنده حساب می‌شود
         volumeControlStream = AudioManager.STREAM_VOICE_CALL
         if (answer) BtLink.send("VOICE|OK")
     }
@@ -234,23 +276,98 @@ class GameActivity : Activity() {
         if (tell) BtLink.send("VOICE|END")
     }
 
+    private fun addLine(mine: Boolean, t: String) {
+        history.add((if (mine) "شما: " else "حریف: ") + t)
+        while (history.size > 50) history.removeAt(0)
+        chatLog?.let { log ->
+            log.text = history.joinToString("\n")
+            (log.parent as? ScrollView)?.let { sc -> sc.post { sc.fullScroll(View.FOCUS_DOWN) } }
+        }
+    }
+
+    private fun sendChat(raw: String): Boolean {
+        val v = view ?: return false
+        if (raw.isBlank() || !canTalk()) return false
+        val r = Talk.rules(store)
+        val why = when {
+            !r.chat -> "چت فعلاً غیرفعال است"
+            r.chatGame > 0 && chatsInGame >= r.chatGame -> "سقف پیام این بازی پر شد"
+            r.chatDaily > 0 && Talk.used(store, "chatsUsed") >= r.chatDaily -> "سقف پیام امروز پر شد"
+            else -> null
+        }
+        if (why != null) { say(why); return false }
+        val t = Talk.clean(raw.replace('|', ' ').replace('\n', ' ').trim().take(60), store)
+        chatsInGame++
+        Talk.add(store, "chatsUsed")
+        v.sendText(t)
+        addLine(true, t)
+        return true
+    }
+
+    /** چت آزاد: تاریخچه، پیام‌های آماده و کادر نوشتن */
     private fun typeChat() {
-        if (!canTalk()) return
+        val v = view ?: return
+        val pad = Ui.dp(this, 12)
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        box.setPadding(pad, pad, pad, pad)
+        val log = TextView(this)
+        log.textSize = 15f
+        val scroll = ScrollView(this)
+        scroll.addView(log)
+        box.addView(scroll, LinearLayout.LayoutParams(-1, Ui.dp(this, 96)))
+        val row = LinearLayout(this)
+        for (ph in v.phrases) {
+            val b = Button(this)
+            b.text = ph
+            b.isAllCaps = false
+            b.setOnClickListener { sendChat(ph) }
+            row.addView(b)
+        }
+        val quick = HorizontalScrollView(this)
+        quick.addView(row)
+        box.addView(quick)
+        val line = LinearLayout(this)
         val input = EditText(this)
-        input.hint = "پیام شما (حداکثر ۶۰ حرف)"
+        input.hint = "پیام خود را بنویسید"
         input.filters = arrayOf(InputFilter.LengthFilter(60))
         input.setSingleLine()
-        input.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        input.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_SEND
+        val send = Button(this)
+        send.text = "ارسال"
+        fun push() { if (sendChat(input.text.toString())) input.setText("") }
+        send.setOnClickListener { push() }
+        input.setOnEditorActionListener { _, _, _ -> push(); true }
+        line.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        line.addView(send)
+        box.addView(line)
         val d = AlertDialog.Builder(this)
-            .setView(input)
-            .setPositiveButton("ارسال") { _, _ -> view?.sendText(input.text.toString()) }
-            .setNegativeButton("لغو", null)
+            .setView(box)
+            .setPositiveButton("✕ بستن", null)
+            .setNeutralButton(if (v.hideOpp) "نمایش پیام حریف" else "بی‌صدا کردن حریف") { _, _ -> v.hideOpp = !v.hideOpp }
+            .create()
+        d.setOnDismissListener { chatLog = null; Ui.fullscreen(this) }
+        d.show()
+        chatLog = log
+        log.text = history.joinToString("\n")
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun confirmExit() {
+        if (view?.game?.over == true) { finish(); return }
+        val d = AlertDialog.Builder(this)
+            .setTitle("خروج از بازی؟")
+            .setMessage(if (mode == 1) "اتصال قطع می‌شود و در بازی آنلاین ممکن است باخت حساب شود." else "بازی ناتمام می‌ماند.")
+            .setPositiveButton("خروج") { _, _ -> finish() }
+            .setNegativeButton("ادامه‌ی بازی", null)
             .create()
         d.setOnDismissListener { Ui.fullscreen(this) }
-        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         d.show()
-        input.requestFocus()
     }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() = confirmExit()
 
     override fun onStop() {
         super.onStop()

@@ -12,6 +12,25 @@ class OnlineActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var col: LinearLayout
     private var matched = false
+    private var search: SearchView? = null
+
+    private fun showSearch(info: String) {
+        hideSearch()
+        val v = SearchView(this, info) { Online.leave(); hideSearch(); status.text = "لغو شد" }
+        addContentView(v, android.view.ViewGroup.LayoutParams(-1, -1))
+        search = v
+    }
+
+    private fun hideSearch() {
+        search?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        search = null
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (search == null) { @Suppress("DEPRECATION") super.onBackPressed(); return }
+        Online.leave(); hideSearch(); status.text = "لغو شد"
+    }
     private val prefs by lazy { getSharedPreferences("b", MODE_PRIVATE) }
 
     override fun onCreate(s: Bundle?) {
@@ -28,6 +47,7 @@ class OnlineActivity : Activity() {
         scroll.background = Glass.backdrop()
         scroll.addView(col)
         setContentView(scroll)
+        Ui.addNav(this)
 
         add(Ui.headerBlock(this, "بازی آنلاین", null))
         status = TextView(this)
@@ -59,9 +79,6 @@ class OnlineActivity : Activity() {
         }
         code.setText(intent.getStringExtra("room") ?: "")
         add(code)
-        val stop = Glass.button(this, "لغو جستجو", Glass.BTN_GLASS, 15f)
-        stop.setOnClickListener { Online.leave(); status.text = "لغو شد" }
-        add(stop)
     }
 
     private fun add(v: View) {
@@ -83,6 +100,7 @@ class OnlineActivity : Activity() {
             ?: UUID.randomUUID().toString().also { prefs.edit().putString("guest", it).apply() }
         status.text = "منتظر حریف با ورودی $fee…"
         val room = if (code.isEmpty()) "$fee" else "$fee-$code"
+        showSearch("ورودی $fee سکه")
         Online.play(guest, room, { local ->
             matched = true
             // باخت از همین حالا کم می‌شود تا خروج وسط بازی فرار از کسر نباشد؛ با برد یا مساوی برمی‌گردد
@@ -93,7 +111,7 @@ class OnlineActivity : Activity() {
             startActivity(Ui.gameIntent(this, 1, local, 2).putExtra("fee", fee).putExtra("cupRisk", risk)
                 .putExtra("pro", true).putExtra("shotSec", 30).putExtra("matchSec", 0))
             finish()
-        }, { status.text = "اتصال برقرار نشد؛ اینترنت و VPN را بررسی کنید (یا حساب مسدود شده است)" })
+        }, { hideSearch(); status.text = "اتصال برقرار نشد؛ اینترنت و VPN را بررسی کنید (یا حساب مسدود شده است)" })
     }
 
     override fun onDestroy() {

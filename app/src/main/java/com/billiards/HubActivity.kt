@@ -29,6 +29,7 @@ class HubActivity : Activity() {
         scroll.background = Glass.backdrop()
         scroll.addView(col)
         setContentView(scroll)
+        Ui.addNav(this)
         val title = when (tab) { "rank" -> "رتبه‌بندی"; "events" -> "رویدادها"; "friends" -> "دوستان"; else -> "اعلان‌ها" }
         add(col, Ui.headerBlock(this, title, null))
         list = LinearLayout(this)

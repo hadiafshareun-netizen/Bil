@@ -111,7 +111,7 @@ class GameView(
     private val chatMsg = arrayOf("", "")
     private val chatUntil = longArrayOf(0L, 0L)
     private var robotChatAt = 0L
-    private val phrases = arrayOf("سلام 👋", "بزن بریم!", "ضربه عالی 👏", "شانس آوردی 😅",
+    val phrases = arrayOf("سلام 👋", "بزن بریم!", "ضربه عالی 👏", "شانس آوردی 😅",
         "خسته نباشی", "عجله نکن ⏳", "ای بابا 😬", "بازی خوبی بود 🤝")
     private var artStarted = false
 
@@ -123,7 +123,10 @@ class GameView(
     var onMuteTap: (() -> Unit)? = null
     var onTypeChat: (() -> Unit)? = null
     var onVoice: ((List<String>) -> Unit)? = null
-    private var hideOpp = false
+    var hideOpp = false
+    var onChatLine: ((Boolean, String) -> Unit)? = null
+    var onExitTap: (() -> Unit)? = null
+    private val exitRect = RectF()
     private val callRect = RectF()
     private val muteRect = RectF()
     private var callDown = 0
@@ -530,7 +533,11 @@ class GameView(
                 cue.x = parts[1].toFloat(); cue.y = parts[2].toFloat(); cue.inPlay = true; cue.sinkT = -1f
             }
             "CHAT" -> if (!hideOpp) showChat(1 - local, (parts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, phrases.size - 1))
-            "MSG" -> if (!hideOpp) showText(1 - local, parts.drop(1).joinToString(" "))
+            "MSG" -> if (!hideOpp) {
+                val t = Talk.clean(parts.drop(1).joinToString(" ").take(60), context.getSharedPreferences("b", Context.MODE_PRIVATE))
+                showText(1 - local, t)
+                onChatLine?.invoke(false, t)
+            }
             "VOICE" -> onVoice?.invoke(parts)
             "CALL" -> game.calledPocket = parts[1].toInt()
             "SHOT" -> {
@@ -597,18 +604,14 @@ class GameView(
         if (chatOpen) {
             if (e.actionMasked == MotionEvent.ACTION_UP) {
                 for (i in phrases.indices) if (chatCell(i).contains(e.x, e.y)) { sendChat(i); break }
-                if (mode == 1 && chatCell(phrases.size).contains(e.x, e.y)) onTypeChat?.invoke()
-                if (mode == 1 && chatCell(phrases.size + 1).contains(e.x, e.y)) {
-                    hideOpp = !hideOpp
-                    if (hideOpp) chatUntil[1 - local] = 0L
-                }
                 chatOpen = false
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) chatOpen = false
             return true
         }
-        if (mode == 1 && e.actionMasked == MotionEvent.ACTION_DOWN) {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             callDown = when {
                 callRect.contains(e.x, e.y) -> 1
+                exitRect.contains(e.x, e.y) -> 3
                 callState == 2 && muteRect.contains(e.x, e.y) -> 2
                 else -> 0
             }
@@ -618,6 +621,7 @@ class GameView(
             if (e.actionMasked == MotionEvent.ACTION_UP) {
                 if (callDown == 1 && callRect.contains(e.x, e.y)) onCallTap?.invoke()
                 if (callDown == 2 && muteRect.contains(e.x, e.y)) onMuteTap?.invoke()
+                if (callDown == 3 && exitRect.contains(e.x, e.y)) onExitTap?.invoke()
                 callDown = 0
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) callDown = 0
             return true
@@ -627,7 +631,7 @@ class GameView(
         if (chatDownIn) {
             if (e.actionMasked == MotionEvent.ACTION_UP) {
                 chatDownIn = false
-                if (inChat) { chatOpen = true; Sfx.play(Sfx.UI, 0.6f, 1.2f) }
+                if (inChat) { if (mode == 1) onTypeChat?.invoke() else chatOpen = true; Sfx.play(Sfx.UI, 0.6f, 1.2f) }
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) chatDownIn = false
             return true
         }
@@ -1036,8 +1040,8 @@ class GameView(
     private fun chatCell(i: Int): RectF {
         val w = width.toFloat(); val h = height.toFloat()
         val pl = w * 0.22f; val pr = w * 0.78f
-        val rows = if (mode == 1) 5 else 4
-        val pt = h * (if (mode == 1) 0.12f else 0.20f); val pb = h * (if (mode == 1) 0.92f else 0.86f)
+        val rows = 4
+        val pt = h * 0.20f; val pb = h * 0.86f
         val gap = h * 0.022f
         val head = (pb - pt) * 0.16f
         val cw = ((pr - pl) - gap * 3) / 2f
@@ -1051,21 +1055,13 @@ class GameView(
     private fun drawChatPanel(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         p.reset(); p.color = 0xAA000000.toInt(); c.drawRect(0f, 0f, w, h, p)
-        val pt = h * (if (mode == 1) 0.12f else 0.20f); val pb = h * (if (mode == 1) 0.92f else 0.86f)
+        val pt = h * 0.20f; val pb = h * 0.86f
         panel(c, w * 0.22f, pt, w * 0.78f, pb, h * 0.04f, 0xFFFFD54F.toInt())
         fitText(c, "پیام سریع", w / 2, pt + (pb - pt) * 0.085f, w * 0.4f, h * 0.05f, Color.WHITE)
         for (i in phrases.indices) {
             val r = chatCell(i)
             panel(c, r.left, r.top, r.right, r.bottom, r.height() * 0.22f, 0xFF40C4FF.toInt())
             fitText(c, phrases[i], r.centerX(), r.centerY(), r.width() * 0.9f, r.height() * 0.42f, Color.WHITE)
-        }
-        if (mode == 1) {
-            val labels = arrayOf("✍️ پیام دلخواه", if (hideOpp) "🔕 پیام حریف: خاموش" else "🔔 پیام حریف: روشن")
-            for (k in 0..1) {
-                val r = chatCell(phrases.size + k)
-                panel(c, r.left, r.top, r.right, r.bottom, r.height() * 0.22f, 0xFFFFD54F.toInt())
-                fitText(c, labels[k], r.centerX(), r.centerY(), r.width() * 0.9f, r.height() * 0.42f, Color.WHITE)
-            }
         }
     }
 
@@ -1087,7 +1083,7 @@ class GameView(
         c.drawPath(path, p)
         p.color = Color.WHITE
         for (k in -1..1) c.drawCircle(cx + k * iw * 0.22f, iy + ih * 0.5f, ih * 0.09f, p)
-        fitText(c, "پیام سریع", cx, chT + bh * 0.88f, (chR - chL) * 0.8f, bh * 0.12f, 0xAAB0BEC5.toInt())
+        fitText(c, if (mode == 1) "چت آزاد" else "پیام سریع", cx, chT + bh * 0.88f, (chR - chL) * 0.8f, bh * 0.12f, 0xAAB0BEC5.toInt())
     }
 
     private fun drawChatBubble(c: Canvas, i: Int, x: Float, y: Float, cw: Float, ch: Float) {
@@ -1304,11 +1300,14 @@ class GameView(
 
     /** دکمه‌ی تماس و میکروفون دو طرف نوار زمان */
     private fun drawCallButtons(c: Canvas, left: Float, right: Float, t: Float, bh: Float, room: Float) {
-        if (mode != 1) return
         val gap = bh * 0.3f
-        val bw = min(bh * 3.4f, room - gap * 2)
+        exitRect.set(left - gap - bh, t, left - gap, t + bh)
+        panel(c, exitRect.left, t, exitRect.right, t + bh, bh * 0.35f, 0xFFFF5252.toInt())
+        fitText(c, "✕", exitRect.centerX(), exitRect.centerY(), bh * 0.7f, bh * 0.55f, Color.WHITE)
+        if (mode != 1) return
+        val bw = min(bh * 3.4f, room - gap * 3 - bh)
         callRect.set(right + gap, t, right + gap + bw, t + bh)
-        muteRect.set(left - gap - bw, t, left - gap, t + bh)
+        muteRect.set(exitRect.left - gap - bw, t, exitRect.left - gap, t + bh)
         val label = when (callState) { 1 -> "⏳ لغو تماس"; 2 -> "⛔ قطع تماس"; else -> "📞 تماس" }
         val color = when (callState) { 1 -> 0xFFFFD54F.toInt(); 2 -> 0xFFFF5252.toInt(); else -> 0xFF69F0AE.toInt() }
         panel(c, callRect.left, t, callRect.right, t + bh, bh * 0.35f, color)

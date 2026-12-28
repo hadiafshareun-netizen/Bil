@@ -111,5 +111,6 @@ class SettingsActivity : Activity() {
         back.setOnClickListener { finish() }
         col.addView(back, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(20) })
         setContentView(scroll)
+        Ui.addNav(this)
     }
 }
