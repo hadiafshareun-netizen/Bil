@@ -52,10 +52,47 @@ object Glass {
 
     fun backdrop(): Drawable = Backdrop()
 
+    /** شیشه‌ی براق: بازتاب نور بالا، لبه‌ی درخشان و جرقه‌های کوچک نور */
+    class Shine(c: Context, o: GradientDrawable.Orientation, cols: IntArray, radius: Int) : GradientDrawable(o, cols) {
+        private val u = c.resources.displayMetrics.density
+        private val rad = radius * u
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init { cornerRadius = rad }
+
+        override fun draw(cv: Canvas) {
+            super.draw(cv)
+            val r = RectF(bounds)
+            r.inset(u, u)
+            val round = minOf(rad, r.height() / 2f, r.width() / 2f)
+
+            // بازتاب نور در نیمه‌ی بالا
+            val g = RectF(r.left + round * 0.35f, r.top + 3 * u, r.right - round * 0.35f, r.top + minOf(r.height() * 0.45f, 44 * u))
+            p.style = Paint.Style.FILL
+            p.shader = LinearGradient(0f, g.top, 0f, g.bottom, 0x66FFFFFF, 0x08FFFFFF, Shader.TileMode.CLAMP)
+            cv.drawRoundRect(g, g.height() / 2f, g.height() / 2f, p)
+
+            // لبه‌ی شیشه با ته‌رنگ گرم در سمت چپ
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1.5f * u
+            p.shader = LinearGradient(r.left, r.top, r.right, r.bottom,
+                intArrayOf(0xCCFFD9A0.toInt(), 0x55FFFFFF, 0x22FFFFFF, 0xCCFFFFFF.toInt()), null, Shader.TileMode.CLAMP)
+            cv.drawRoundRect(r, round, round, p)
+
+            spark(cv, r.left + r.width() * 0.33f, r.top)
+            spark(cv, r.right - r.width() * 0.14f, r.bottom)
+        }
+
+        private fun spark(cv: Canvas, x: Float, y: Float) {
+            p.style = Paint.Style.FILL
+            p.shader = RadialGradient(x, y, 9 * u, 0xEEFFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
+            cv.drawOval(x - 9 * u, y - 2.5f * u, x + 9 * u, y + 2.5f * u, p)
+        }
+    }
+
     /** پنل شیشه‌ای: شیب سفید نیمه‌شفاف + لبه‌ی روشن */
     fun panel(c: Context, radius: Int = 26, border: Int = 0x66FFFFFF): GradientDrawable {
-        val g = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x3DFFFFFF, 0x12FFFFFF))
-        g.cornerRadius = dp(c, radius).toFloat()
+        val g = Shine(c, GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x3DFFFFFF, 0x12FFFFFF), radius)
         g.setStroke(dp(c, 1), border)
         return g
     }
@@ -80,8 +117,7 @@ object Glass {
             BTN_BLUE -> intArrayOf(0xFF4FC3F7.toInt(), 0xFF3D5AFE.toInt())
             else -> intArrayOf(0x40FFFFFF, 0x16FFFFFF)
         }
-        val g = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, cols)
-        g.cornerRadius = dp(c, 22).toFloat()
+        val g = Shine(c, GradientDrawable.Orientation.TOP_BOTTOM, cols, 22)
         g.setStroke(dp(c, 1), if (kind == BTN_GLASS) 0x66FFFFFF else 0x66FFFFFF)
         t.background = g
     }
@@ -189,8 +225,7 @@ object Glass {
         val box = CappedLinear(act, maxH)
         box.orientation = LinearLayout.VERTICAL
         box.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val bg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xEE1E2A5C.toInt(), 0xEE0B1030.toInt()))
-        bg.cornerRadius = dp(act, 30).toFloat()
+        val bg = Shine(act, GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xEE1E2A5C.toInt(), 0xEE0B1030.toInt()), 30)
         bg.setStroke(dp(act, 1), 0x77FFFFFF)
         box.background = bg
         box.setPadding(dp(act, 18), dp(act, 18), dp(act, 18), dp(act, 14))
