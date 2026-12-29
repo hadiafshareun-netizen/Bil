@@ -64,6 +64,7 @@ class GameActivity : Activity() {
         mode = intent.getIntExtra("mode", 0)
         val level = intent.getIntExtra("level", 2)
         val local = intent.getIntExtra("local", 0)
+        if (savedInstanceState == null) Ui.countPlay(this, if (mode == 0) "robot" else if (BtLink.remote != null) "online" else "bt")
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
         vibrate = prefs.getBoolean("vibe", true)
         val my = Profile.name(prefs).replace("|", " ")
@@ -344,7 +345,6 @@ class GameActivity : Activity() {
         box.addView(line)
         val d = AlertDialog.Builder(this)
             .setView(box)
-            .setPositiveButton("✕ بستن", null)
             .setNeutralButton(if (v.hideOpp) "نمایش پیام حریف" else "بی‌صدا کردن حریف") { _, _ -> v.hideOpp = !v.hideOpp }
             .create()
         d.setOnDismissListener { chatLog = null; Ui.fullscreen(this) }

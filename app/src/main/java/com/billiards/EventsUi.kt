@@ -116,9 +116,18 @@ class EventsUi(private val a: Activity, private val list: LinearLayout) {
         bar.scaleY = 3f
         c.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(8) })
         ObjectAnimator.ofInt(bar, "progress", have * 100).setDuration(900).start()
-        c.addView(text(if (won) "✅ چالش انجام شد" else "${fa(have)} از ${fa(goal)} برد آنلاین", 15f, -1, true))
+        c.addView(text(if (won) "✅ چالش انجام شد" else "${fa(have)} از ${fa(goal)} ${if (o.optString("type") == "cups") "جام" else "برد آنلاین"}", 15f, -1, true))
+        rules(c, o)
         val time = if (left >= 24) "${fa(left / 24)} روز و ${fa(left % 24)} ساعت" else "${fa(left)} ساعت"
         c.addView(text("⏳ $time مانده", 13f, 0xDDFFFFFF.toInt()))
+    }
+
+    private fun rules(c: LinearLayout, o: JSONObject) {
+        val list = mutableListOf<String>()
+        if (o.optInt("minFee") > 0) list.add("فقط بازی با ورودی ${fa(o.getInt("minFee"))} سکه یا بیشتر")
+        if (o.optInt("cap") > 0) list.add("روزانه حداکثر ${fa(o.getInt("cap"))} برد حساب می‌شود")
+        list.addAll(o.optString("rules").lines().filter { it.isNotBlank() })
+        if (list.isNotEmpty()) c.addView(text(list.joinToString("\n") { "• $it" }, 13f, 0xEEFFFFFF.toInt()))
     }
 
     private fun race(o: JSONObject) {
@@ -129,6 +138,7 @@ class EventsUi(private val a: Activity, private val list: LinearLayout) {
         c.addView(text("🥇 ${fa(prizes.getInt(0))}   🥈 ${fa(prizes.getInt(1))}   🥉 ${fa(prizes.getInt(2))}", 17f, gold, true))
         c.addView(text("جام‌های شما در این رویداد: ${fa(o.getInt("have"))}", 15f))
         c.addView(text("⏳ ${fa(left / 24)} روز و ${fa(left % 24)} ساعت مانده • جایزه خودکار واریز می‌شود", 12f, 0xDDFFFFFF.toInt()))
+        rules(c, o)
     }
 
     private fun event(title: String, body: String, days: Int, from: Long, to: Long) {

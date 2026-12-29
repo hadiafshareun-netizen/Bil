@@ -57,6 +57,7 @@ object Online {
             j?.optJSONObject("store")?.let { p.edit().putString("store", it.toString()).apply() }
             j?.optJSONArray("fees")?.let { a -> p.edit().putString("fees", (0 until a.length()).joinToString(",") { a.getInt(it).toString() }).apply() }
             if (j != null) p.edit().putString("gid", j.optString("gid")).putBoolean("talk", j.optInt("talk") == 1).apply()
+            j?.optJSONObject("limits")?.let { p.edit().putString("limits", it.toString()).apply() }
             j?.optJSONObject("rules")?.let { p.edit().putString("rules", it.toString()).apply() }
             j?.optJSONArray("words")?.let { a -> p.edit().putString("badwords", (0 until a.length()).joinToString("\n") { a.getString(it) }).apply() }
             cb(j?.let { if (it.optBoolean("showCount", true)) it.optInt("count") else -1 })

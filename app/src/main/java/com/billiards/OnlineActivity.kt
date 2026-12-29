@@ -88,6 +88,7 @@ class OnlineActivity : Activity() {
     private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()
 
     private fun play(fee: Int, code: String) {
+        if (!Ui.canPlay(this, "online")) return
         if (Account.ENABLED && prefs.getString("gid", "").orEmpty().isNotEmpty() && !prefs.contains("session")) {
             status.text = "برای بازی آنلاین اول با جیمیل وارد شوید"
             return

@@ -207,6 +207,7 @@ class ConnectActivity : Activity() {
 
     // ---------- میزبان ----------
     private fun doHost() {
+        if (!Ui.canPlay(this, "bt")) return
         val code = (100000 + java.util.Random().nextInt(900000)).toString()
         val name = (adapter.name ?: "").replace("|", " ")
         val payload = "BIL1|$code|$name"
@@ -257,6 +258,7 @@ class ConnectActivity : Activity() {
 
     private fun tryNext() {
         if (trying || !qrMode) return
+        if (!Ui.canPlay(this, "bt")) return
         val dv = queue.pollFirst() ?: return
         val u = qrUuid ?: return
         trying = true
@@ -314,6 +316,7 @@ class ConnectActivity : Activity() {
     }
 
     private fun connect(dv: BluetoothDevice) {
+        if (!Ui.canPlay(this, "bt")) return
         status.text = "در حال اتصال…"
         adapter.cancelDiscovery()
         BtLink.join(adapter, dv, BtLink.APP_UUID) { ok ->

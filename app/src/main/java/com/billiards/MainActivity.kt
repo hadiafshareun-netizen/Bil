@@ -34,6 +34,7 @@ class MainActivity : Activity() {
 
         home = HomeView(this, prefs, object : HomeView.Callbacks {
             override fun onRobot(level: Int) {
+                if (!Ui.canPlay(this@MainActivity, "robot")) return
                 settingsDialog("تنظیمات بازی با ربات", true) { Ui.go(this@MainActivity, Ui.gameIntent(this@MainActivity, 0, 0, prefs.getInt("level", 1))) }
             }
             override fun onBluetooth() {

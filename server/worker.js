@@ -69,17 +69,17 @@ export class Hub {
     const now = Date.now(), left = key => { let n = 1; while (n < 32 && key(now + n * 864e5) === key(now)) n++; return n; };
     const d = (await this.state.storage.get('news')) || { news: [], week: '', month: '' };
     const c = await this.cfg(), u = (await this.state.storage.get('p:' + guest)) || {};
-    const challenges = c.challenges.filter(x => x.end > now).map(x => ({ title: x.title, goal: x.goal, reward: x.reward, have: Math.min(x.goal, u.ch?.[x.id] || 0), left: Math.ceil((x.end - now) / 36e5) }));
+    const challenges = c.challenges.filter(x => x.end > now).map(x => ({ title: x.title, type: x.type, minFee: x.minFee, cap: x.cap, rules: x.rules, goal: x.goal, reward: x.reward, have: Math.min(x.goal, u.ch?.[x.id] || 0), left: Math.ceil((x.end - now) / 36e5) }));
     const today = u.claim === day(now), streak = today || u.claim === day(now) - 1 ? u.streak || 0 : 0;
     const attend = c.attend.on ? { rewards: c.attend.rewards, done: today ? (streak - 1) % 7 + 1 : streak % 7, today } : null;
-    const races = c.races.filter(r => !r.paid).map(r => ({ title: r.title, prizes: r.prizes, have: u.ev?.[r.id] || 0, left: Math.max(0, Math.ceil((r.end - now) / 36e5)) }));
+    const races = c.races.filter(r => !r.paid).map(r => ({ title: r.title, minFee: r.minFee, rules: r.rules, prizes: r.prizes, have: u.ev?.[r.id] || 0, left: Math.max(0, Math.ceil((r.end - now) / 36e5)) }));
     return Response.json({ races, challenges, attend, news: d.news.filter(n => n.t <= now), week: d.week, month: d.month, weekLeft: left(weekKey), monthLeft: left(monthKey) });
   }
   admin(req) {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { ...TALK, ...c.talk }; return c; }
+  async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], limits: { online: -1, robot: -1, bt: -1 }, fees: [250, 500, 1000], prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { ...TALK, ...c.talk }; return c; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
@@ -260,7 +260,12 @@ export class Hub {
       u.msg = String(value).trim().slice(0, 300); await db.put('p:' + g, u);
       return Response.json({ ok: true });
     }
-    if (action === 'showCount') { const c = await this.cfg(); c.showCount = !!value; await db.put('cfg', c); }
+    if (action === 'limits') {
+      const c = await this.cfg(), lim = v => Number(v) < 0 ? -1 : Math.min(1000, Math.floor(Number(v) || 0));
+      c.limits = { online: lim(value?.online), robot: lim(value?.robot), bt: lim(value?.bt) };
+      await db.put('cfg', c);
+    }
+    else if (action === 'showCount') { const c = await this.cfg(); c.showCount = !!value; await db.put('cfg', c); }
     else if (action === 'gid') { const c = await this.cfg(); c.gid = String(value).trim().slice(0, 200); await db.put('cfg', c); }
     else if (action === 'shop') {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
@@ -282,7 +287,7 @@ export class Hub {
       if (action === 'rdel') c.races = c.races.filter(x => x.id !== code);
       else if (action === 'rend') { if (old) old.end = now; }
       else {
-        const item = { title: String(value?.title || '').slice(0, 80), prizes: [int(value?.p1), int(value?.p2), int(value?.p3)], end: now + Math.min(365, Math.max(1, int(value?.days))) * 864e5 };
+        const item = { title: String(value?.title || '').slice(0, 80), prizes: [int(value?.p1), int(value?.p2), int(value?.p3)], end: now + Math.min(365, Math.max(1, int(value?.days))) * 864e5, minFee: int(value?.minFee), rules: String(value?.rules || '').slice(0, 500) };
         if (old && !old.paid) Object.assign(old, item); else c.races = [{ id: crypto.randomUUID(), ...item }, ...c.races].slice(0, 20);
       }
       await db.put('cfg', c); await this.settle();
@@ -297,7 +302,7 @@ export class Hub {
       else if (action === 'tpdel') c.templates = c.templates.filter(x => x.id !== code);
       else {
         const list = action === 'chsave' ? c.challenges : c.templates, old = list.find(x => x.id === code);
-        const item = { id: old?.id || crypto.randomUUID(), title: String(value?.title || '').slice(0, 80), text: String(value?.text || '').slice(0, 500), kind: value?.kind === 'ch' ? 'ch' : 'news', goal: Math.max(1, int(value?.goal)), reward: int(value?.reward), days: Math.min(365, Math.max(1, int(value?.days))) };
+        const item = { id: old?.id || crypto.randomUUID(), title: String(value?.title || '').slice(0, 80), text: String(value?.text || '').slice(0, 500), kind: value?.kind === 'ch' ? 'ch' : 'news', goal: Math.max(1, int(value?.goal)), reward: int(value?.reward), days: Math.min(365, Math.max(1, int(value?.days))), type: value?.type === 'cups' ? 'cups' : 'wins', minFee: int(value?.minFee), cap: int(value?.cap), rules: String(value?.rules || '').slice(0, 500) };
         item.end = now + item.days * 864e5;
         if (old) Object.assign(old, item); else if (list.length < 30) list.push(item);
       }
@@ -385,7 +390,7 @@ export class Hub {
     const { count } = await this.online(guest).json();
     const { fees, gid = '', store } = await this.cfg(), { jwt, ...pub } = store;
     const showCount = (await this.cfg()).showCount !== false;
-    return Response.json({ count: showCount ? count : 0, showCount, talk: 1, rules: (await this.cfg()).talk, words: (await this.cfg()).words, msg, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
+    return Response.json({ count: showCount ? count : 0, showCount, talk: 1, limits: (await this.cfg()).limits, rules: (await this.cfg()).talk, words: (await this.cfg()).words, msg, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -401,20 +406,24 @@ export class Hub {
     const n = name.toLowerCase();
     return (await this.cfg()).words.some(w => n.includes(w)) ? 'بازیکن' : String(name).slice(0, 30);
   }
-  async win(sub, name, cups) {
+  async win(sub, name, cups, fee = 0) {
     const now = Date.now(), u = (await this.state.storage.get('p:' + sub)) || { all: 0 };
     u.name = u.lock || await this.clean(name); u.all++;
     const h = Math.floor(now / 36e5); u.hour = { k: h, n: u.hour?.k === h ? u.hour.n + 1 : 1 };
     if (u.hour.n > 12) u.flag = true;
     await this.stat('games');
     const ev = {};
-    for (const r of (await this.cfg()).races) if (!r.paid && now < r.end && cups > 0) { ev[r.id] = (u.ev?.[r.id] || 0) + cups; u.evt = { ...u.evt, [r.id]: now }; }
+    for (const r of (await this.cfg()).races) if (!r.paid && now < r.end && cups > 0 && fee >= (r.minFee || 0)) { ev[r.id] = (u.ev?.[r.id] || 0) + cups; u.evt = { ...u.evt, [r.id]: now }; }
     u.ev = { ...u.ev, ...ev };
     const done = {};
     for (const c of (await this.cfg()).challenges) {
       if (now > c.end) continue;
-      done[c.id] = (u.ch?.[c.id] || 0) + 1;
-      if (done[c.id] === c.goal) u.gift = (u.gift || 0) + c.reward;
+      const have = u.ch?.[c.id] || 0, t = u.cd?.[c.id], today = t?.d === day(now) ? t.n : 0;
+      done[c.id] = have;
+      if (fee < (c.minFee || 0) || (c.cap && today >= c.cap)) continue;
+      u.cd = { ...u.cd, [c.id]: { d: day(now), n: today + 1 } };
+      done[c.id] = have + (c.type === 'cups' ? cups : 1);
+      if (have < c.goal && done[c.id] >= c.goal) u.gift = (u.gift || 0) + c.reward;
     }
     u.ch = done;
     for (const [f, k] of [['week', weekKey(now)], ['month', monthKey(now)]]) u[f] = { k, n: u[f]?.k === k ? u[f].n + 1 : 1 };
@@ -431,7 +440,7 @@ export class Hub {
     if (!(Date.now() - a.t >= 20000)) return;
     const win = claim === '1' ? a : b;
     await this.award(win.guest, (claim === '1' ? b : a).guest, Math.floor(Number(win.room.split('-')[0]) / 10));
-    await this.win(win.guest, win.name || 'بازیکن', Math.floor(Number(win.room.split('-')[0]) / 10));
+    await this.win(win.guest, win.name || 'بازیکن', Math.floor(Number(win.room.split('-')[0]) / 10), Number(win.room.split('-')[0]));
   }
   async award(winner, loser, n) {
     const db = this.state.storage, w = await db.get('p:' + winner), l = await db.get('p:' + loser);

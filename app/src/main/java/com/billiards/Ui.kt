@@ -27,7 +27,7 @@ object Ui {
         return b
     }
 
-    /** دکمه‌های برگشت و بستن (رفتن به خانه) بالای صفحه */
+    /** دکمه‌ی برگشت بالای صفحه */
     fun addNav(a: Activity) {
         val root = a.findViewById<android.view.ViewGroup>(android.R.id.content)
         root.getChildAt(0)?.let { it.setPadding(it.paddingLeft, it.paddingTop + dp(a, 44), it.paddingRight, it.paddingBottom) }
@@ -46,10 +46,6 @@ object Ui {
             a.addContentView(t, lp)
         }
         chip("برگشت ›", android.view.Gravity.RIGHT) { a.finish() }
-        chip("✕ بستن", android.view.Gravity.LEFT) {
-            a.startActivity(Intent(a, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            a.finish()
-        }
     }
 
     fun background(): GradientDrawable =
@@ -114,5 +110,21 @@ object Ui {
         i.putExtra("shotSec", if (pro) 30 else 45)
         i.putExtra("matchSec", prefs.getInt("matchMin", 0) * 60)
         return i
+    }
+
+    // ---------- سقف بازی روزانه (۱- یعنی نامحدود) ----------
+    private fun dayKey(mode: String) = "play_${mode}_" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+
+    fun canPlay(c: Context, mode: String): Boolean {
+        val p = c.getSharedPreferences("b", Context.MODE_PRIVATE)
+        val max = org.json.JSONObject(p.getString("limits", null) ?: "{}").optInt(mode, -1)
+        if (max < 0 || p.getInt(dayKey(mode), 0) < max) return true
+        android.widget.Toast.makeText(c, "سقف بازی امروز در این بخش پر شده است", android.widget.Toast.LENGTH_LONG).show()
+        return false
+    }
+
+    fun countPlay(c: Context, mode: String) {
+        val p = c.getSharedPreferences("b", Context.MODE_PRIVATE)
+        p.edit().putInt(dayKey(mode), p.getInt(dayKey(mode), 0) + 1).apply()
     }
 }

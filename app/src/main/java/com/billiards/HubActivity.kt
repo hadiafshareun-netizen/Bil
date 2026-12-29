@@ -127,6 +127,54 @@ class HubActivity : Activity() {
         add(list, t)
     }
 
+    /** کارت شیشه‌ای برجسته با حباب برای اعلان‌ها */
+    private fun notice(text: String) {
+        fun d(v: Int) = Ui.dp(this, v).toFloat()
+        val t = TextView(this)
+        t.text = text
+        t.textSize = 17f
+        t.gravity = Gravity.CENTER
+        t.setTextColor(-1)
+        t.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        t.setLineSpacing(d(6), 1f)
+        t.setShadowLayer(d(2), 0f, d(1), 0x99000000.toInt())
+        t.setPadding(d(28).toInt(), d(24).toInt(), d(28).toInt(), d(24).toInt())
+        t.background = object : android.graphics.drawable.Drawable() {
+            private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            private fun box() = android.graphics.RectF(bounds).apply { inset(d(2), d(2)) }
+            private fun shade(top: Float, bottom: Float, vararg c: Int) =
+                android.graphics.LinearGradient(0f, top, 0f, bottom, c, null, android.graphics.Shader.TileMode.CLAMP)
+            private fun bubble(c: android.graphics.Canvas, x: Float, y: Float, r: Float) {
+                p.style = android.graphics.Paint.Style.FILL
+                p.shader = android.graphics.RadialGradient(x - r / 3, y - r / 3, r * 1.4f, 0xAAFFFFFF.toInt(), 0x223A8DFF, android.graphics.Shader.TileMode.CLAMP)
+                c.drawCircle(x, y, r, p)
+                p.shader = null; p.color = -1
+                c.drawCircle(x - r * .35f, y - r * .4f, r * .18f, p)
+            }
+            override fun draw(c: android.graphics.Canvas) {
+                val r = box()
+                p.style = android.graphics.Paint.Style.FILL
+                p.shader = shade(r.top, r.bottom, 0xF23C5FC0.toInt(), 0xF21B2C78.toInt(), 0xF22D4AA8.toInt())
+                c.drawRoundRect(r, d(24), d(24), p)
+                p.shader = shade(r.top, r.top + d(28), 0x55FFFFFF, 0x00FFFFFF)
+                c.drawRoundRect(r.left + d(6), r.top + d(3), r.right - d(6), r.top + d(30), d(18), d(18), p)
+                p.style = android.graphics.Paint.Style.STROKE
+                p.strokeWidth = d(2)
+                p.shader = shade(r.top, r.bottom, 0xFFE8F4FF.toInt(), 0x4466AAFF, 0xFFBFE3FF.toInt())
+                c.drawRoundRect(r, d(24), d(24), p)
+                bubble(c, r.left + d(20), r.top + d(18), d(10))
+                bubble(c, r.right - d(20), r.bottom - d(18), d(9))
+            }
+            override fun getOutline(o: android.graphics.Outline) = o.setRoundRect(bounds, d(24))
+            override fun setAlpha(alpha: Int) {}
+            override fun setColorFilter(f: android.graphics.ColorFilter?) {}
+            @Deprecated("") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        }
+        t.elevation = d(10)
+        list.clipToPadding = false
+        add(list, t)
+    }
+
     private fun load(path: String, show: (JSONObject) -> Unit) {
         val id = ++request
         list.removeAllViews()
@@ -231,7 +279,7 @@ class HubActivity : Activity() {
                 val a = j.getJSONArray("news")
                 if (a.length() == 0) line("اعلانی نیست")
                 else prefs.edit().putLong("newsSeen", a.getJSONObject(0).getLong("t")).apply()
-                for (i in 0 until a.length()) line(a.getJSONObject(i).getString("text"))
+                for (i in 0 until a.length()) notice(a.getJSONObject(i).getString("text"))
             }
         }
     }
