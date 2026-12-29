@@ -8,7 +8,7 @@ export default {
       + '<p>برای بازی آنلاین این اطلاعات روی سرور ذخیره می‌شود: شناسه‌ی تصادفی دستگاه، نام نمایشی، سکه، سطح، جام، بردها، خریدها و در صورت ورود با جیمیل، نشانی ایمیل.</p>'
       + '<p>پرداخت‌ها از طریق کافه‌بازار انجام می‌شود و اطلاعات کارت بانکی به ما نمی‌رسد.</p><p>دوربین فقط برای خواندن کد QR و دسترسی بلوتوث و مکان (در اندرویدهای قدیمی) فقط برای اتصال دو گوشی است.</p>'
       + '<p>این اطلاعات برای تبلیغات فروخته نمی‌شود. برای پرسش یا درخواست درباره‌ی اطلاعات خود، از راه پشتیبانی درج‌شده در صفحه‌ی بازی در بازار تماس بگیرید.</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite'].includes(p);
+    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -90,7 +90,7 @@ export class Hub {
     for (const r of c.races) {
       if (r.paid || r.end > now) continue;
       r.paid = true; await db.put('cfg', c);
-      const top = this.ranked([...(await db.list({ prefix: 'p:' }))], r.id).slice(0, 3);
+      const top = this.ranked([...(await db.list({ prefix: 'p:' }))], r.id).slice(0, r.prizes.length);
       for (const [i, [id, u]] of top.entries()) { u.gift = (u.gift || 0) + r.prizes[i]; await db.put(id, u); }
       r.winners = top.map(([, u], i) => (i + 1) + '. ' + u.name + ' (' + r.prizes[i] + ' سکه)').join('، ') || 'بدون برنده';
       await db.put('cfg', c);
@@ -227,7 +227,7 @@ export class Hub {
     const pc = a => code.get(a?.guest)?.code || '';
     const invites = accts.filter(a => a.used).sort((a, b) => b.usedAt - a.usedAt).map(a => ({ who: who(a), by: who(owner.get(a.used)), whoCode: pc(a), byCode: pc(owner.get(a.used)), t: a.usedAt }));
     const mail = new Map([...(await db.list({ prefix: 'g:' })).values()].map(a => ['p:' + a.guest, a.email]));
-    return Response.json({ invites, buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
+    return Response.json({ usage: await this.usage(),  invites, buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
       players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], played: !!u.played, cups: u.cups || 0, gm: mail.has(id), email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
@@ -287,7 +287,7 @@ export class Hub {
       if (action === 'rdel') c.races = c.races.filter(x => x.id !== code);
       else if (action === 'rend') { if (old) old.end = now; }
       else {
-        const item = { title: String(value?.title || '').slice(0, 80), prizes: [int(value?.p1), int(value?.p2), int(value?.p3)], end: now + Math.min(365, Math.max(1, int(value?.days))) * 864e5, minFee: int(value?.minFee), rules: String(value?.rules || '').slice(0, 500) };
+        const item = { title: String(value?.title || '').slice(0, 80), prizes: (Array.isArray(value?.prizes) ? value.prizes : []).slice(0, 50).map(int), end: now + Math.min(365, Math.max(1, int(value?.days))) * 864e5, minFee: int(value?.minFee), rules: String(value?.rules || '').slice(0, 500) };
         if (old && !old.paid) Object.assign(old, item); else c.races = [{ id: crypto.randomUUID(), ...item }, ...c.races].slice(0, 20);
       }
       await db.put('cfg', c); await this.settle();
@@ -459,6 +459,33 @@ export class Hub {
     await db.put('p:' + guest, u);
     return Response.json({ code: u.code });
   }
+  async friend(guest, op, code) {
+    const db = this.state.storage, me = await db.get('p:' + guest);
+    if (!me?.code || banned(me)) return new Response('denied', { status: 403 });
+    const get = async c => { const g = await db.get('c:' + c); return g ? [g, await db.get('p:' + g)] : []; };
+    let note = '';
+    if (op !== 'list') {
+      const [id, u] = await get(code);
+      if (!u || id === guest) return new Response('none', { status: 404 });
+      const add = (a, c) => [...new Set([...(a || []), c])].slice(-200), del = (a, c) => (a || []).filter(x => x !== c);
+      const join = () => { me.fr = add(me.fr, code); u.fr = add(u.fr, me.code); me.req = del(me.req, code); u.req = del(u.req, me.code); };
+      if (op === 'add') {
+        if (me.fr?.includes(code)) note = 'already';
+        else if (me.req?.includes(code)) { join(); note = 'friends'; }
+        else { if (!u.req?.includes(me.code)) { u.req = add(u.req, me.code); u.msg = me.name + ' برای شما درخواست دوستی فرستاد (بخش دوستان)'; } note = 'sent'; }
+      } else if (op === 'accept' && me.req?.includes(code)) join();
+      else if (op === 'reject') me.req = del(me.req, code);
+      await db.put('p:' + id, u); await db.put('p:' + guest, me);
+    }
+    const names = async list => { const out = []; for (const c of list || []) { const [, u] = await get(c); if (u) out.push({ code: c, name: u.name }); } return out; };
+    return Response.json({ note, friends: await names(me.fr), requests: await names(me.req) });
+  }
+  async usage() {
+    const all = await this.state.storage.list({ limit: 5000 });
+    let bytes = 0;
+    for (const [k, v] of all) bytes += new TextEncoder().encode(k + JSON.stringify(v)).length;
+    return { hits: this.hits?.n || 0, keys: all.size, kb: Math.round(bytes / 1024) };
+  }
   async find(code) {
     const guest = await this.state.storage.get('c:' + code), u = guest && await this.state.storage.get('p:' + guest);
     return u ? Response.json({ code, name: u.name, wins: u.all }) : new Response('none', { status: 404 });
@@ -473,6 +500,9 @@ export class Hub {
     return Response.json({ count: all.size });
   }
   async fetch(req) {
+    const day_ = new Date().toISOString().slice(0, 10);
+    if (this.hits?.d !== day_) this.hits = (await this.state.storage.get('hits:' + day_)) || { d: day_, n: 0 };
+    if (++this.hits.n % 25 === 0) await this.state.storage.put('hits:' + day_, this.hits);
     const url = new URL(req.url), ip = req.headers.get('CF-Connecting-IP') || '?', now = Date.now();
     const guarded = url.pathname.startsWith('/admin/');
     this.fails ||= new Map();
@@ -498,6 +528,7 @@ export class Hub {
     if (url.pathname === '/board') return this.board(url.searchParams.get('guest'));
     if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '', url.searchParams.get('coins'), url.searchParams.get('level'), url.searchParams.get('cups'));
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
+    if (url.pathname === '/friend') return this.friend(url.searchParams.get('guest') || '', url.searchParams.get('op'), url.searchParams.get('code') || '');
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news(url.searchParams.get('guest') || '');
     if (url.pathname === '/admin/post' && req.method === 'POST') return this.post(req);

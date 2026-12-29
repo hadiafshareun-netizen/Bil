@@ -44,7 +44,7 @@ class HubActivity : Activity() {
         }
         when (tab) {
             "rank" -> { add(col, tabBar); add(col, list); board() }
-            "friends" -> { friendForm(col); add(col, list); friends() }
+            "friends" -> { friendForm(col); add(col, list); friends(); syncFriends() }
             else -> { add(col, list); news(tab) }
         }
     }
@@ -76,22 +76,39 @@ class HubActivity : Activity() {
         b.setOnClickListener {
             val code = input.text.toString().filter { it in '0'..'9' }
             if (code.length != 6 || code == prefs.getString("code", "")) toast("کد معتبر نیست")
-            else Online.call("/find?code=$code", null, null) { j, status ->
-                if (j == null) toast(if (status == 404) "بازیکنی با این کد نیست" else "اتصال برقرار نشد")
-                else {
-                    val set = saved().filterNot { it.startsWith("$code|") }.toMutableSet()
-                    set.add("$code|${j.optString("name")}")
-                    prefs.edit().putStringSet("friends", set).apply()
-                    input.setText("")
-                    if (!isDestroyed) friends()
-                }
-            }
+            else friendCall("add", code) { input.setText("") }
         }
         add(col, b)
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
     private fun saved(): Set<String> = prefs.getStringSet("friends", emptySet()) ?: emptySet()
+
+    /** درخواست‌های رسیده و دوستان تأییدشده را از سرور می‌گیرد */
+    private fun syncFriends() {
+        friendCall("list") { showFriends(it) }
+    }
+
+    private fun showFriends(j: JSONObject) {
+        val set = saved().toMutableSet()
+        val f = j.getJSONArray("friends")
+        for (i in 0 until f.length()) f.getJSONObject(i).let { o ->
+            set.removeAll { it.startsWith(o.getString("code") + "|") }
+            set.add(o.getString("code") + "|" + o.getString("name"))
+        }
+        prefs.edit().putStringSet("friends", set).apply()
+        friends()
+        val q = j.getJSONArray("requests")
+        for (i in 0 until q.length()) {
+            val o = q.getJSONObject(i)
+            line("درخواست دوستی از ${o.getString("name")}")
+            for ((label, op) in listOf("✅ تأیید" to "accept", "❌ رد" to "reject")) {
+                val b = Glass.button(this, label, if (op == "accept") Glass.BTN_GREEN else Glass.BTN_BLUE, 14f)
+                b.setOnClickListener { friendCall(op, o.getString("code")) { showFriends(it) } }
+                add(list, b)
+            }
+        }
+    }
 
     private fun friends() {
         list.removeAllViews()
@@ -202,12 +219,12 @@ class HubActivity : Activity() {
         val a = if (event == null) j.getJSONArray("rows") else event.getJSONArray("rows")
         val rows = (0 until a.length()).map { a.getJSONObject(it) }
         // سه رتبه‌ی اول رویداد همیشه با جایزه‌شان دیده می‌شوند
-        val count = if (event == null) rows.size else maxOf(rows.size, 3)
+        val count = if (event == null) rows.size else maxOf(rows.size, prizes?.length() ?: 0)
         if (count == 0) line("هنوز جامی ثبت نشده است")
         for (i in 0 until count) {
             val r = rows.getOrNull(i)
             val rank = r?.getInt("rank") ?: (i + 1)
-            row(rank, r, if (rank <= 3) prizes?.optInt(rank - 1) ?: 0 else 0, event == null)
+            row(rank, r, prizes?.optInt(rank - 1) ?: 0, event == null)
         }
     }
 
@@ -232,6 +249,27 @@ class HubActivity : Activity() {
         box.addView(cell(score, 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 76), -2))
         if (!total) box.addView(cell(if (prize > 0) "🎁 $prize\nسکه" else "", 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 68), -2))
         add(list, box)
+        val code = r?.optString("code").orEmpty()
+        if (code.isNotEmpty() && r?.getBoolean("me") != true) {
+            val b = Glass.button(this, "➕ افزودن به دوستان", Glass.BTN_GREEN, 13f)
+            b.setOnClickListener { friendCall("add", code) }
+            add(list, b)
+        }
+    }
+
+    private fun friendCall(op: String, code: String = "", done: (JSONObject) -> Unit = {}) {
+        val guest = prefs.getString("guest", null) ?: return toast("ابتدا به اینترنت وصل شوید")
+        Online.call("/friend?guest=$guest&op=$op&code=$code", null, null) { j, status ->
+            if (j == null) toast(if (status == 404) "بازیکنی با این کد نیست" else "اتصال برقرار نشد")
+            else if (!isDestroyed) {
+                when (j.optString("note")) {
+                    "sent" -> toast("درخواست دوستی ارسال شد")
+                    "friends" -> toast("به دوستان اضافه شد")
+                    "already" -> toast("از قبل دوست شماست")
+                }
+                done(j)
+            }
+        }
     }
 
     override fun onDestroy() {

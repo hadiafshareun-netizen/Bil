@@ -66,11 +66,11 @@ object Glass {
             r.inset(u, u)
             val round = minOf(rad, r.height() / 2f, r.width() / 2f)
 
-            // بازتاب نور در نیمه‌ی بالا
-            val g = RectF(r.left + round * 0.35f, r.top + 3 * u, r.right - round * 0.35f, r.top + minOf(r.height() * 0.45f, 44 * u))
+            // نور نرم روی کل سطح و سایه‌ی پایین برای برجستگی
             p.style = Paint.Style.FILL
-            p.shader = LinearGradient(0f, g.top, 0f, g.bottom, 0x66FFFFFF, 0x08FFFFFF, Shader.TileMode.CLAMP)
-            cv.drawRoundRect(g, g.height() / 2f, g.height() / 2f, p)
+            p.shader = LinearGradient(0f, r.top, 0f, r.bottom,
+                intArrayOf(0x45FFFFFF, 0x0AFFFFFF, 0x00000000, 0x3A000000), floatArrayOf(0f, 0.4f, 0.65f, 1f), Shader.TileMode.CLAMP)
+            cv.drawRoundRect(r, round, round, p)
 
             // لبه‌ی شیشه با ته‌رنگ گرم در سمت چپ
             p.style = Paint.Style.STROKE
@@ -79,14 +79,6 @@ object Glass {
                 intArrayOf(0xCCFFD9A0.toInt(), 0x55FFFFFF, 0x22FFFFFF, 0xCCFFFFFF.toInt()), null, Shader.TileMode.CLAMP)
             cv.drawRoundRect(r, round, round, p)
 
-            spark(cv, r.left + r.width() * 0.33f, r.top)
-            spark(cv, r.right - r.width() * 0.14f, r.bottom)
-        }
-
-        private fun spark(cv: Canvas, x: Float, y: Float) {
-            p.style = Paint.Style.FILL
-            p.shader = RadialGradient(x, y, 9 * u, 0xEEFFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
-            cv.drawOval(x - 9 * u, y - 2.5f * u, x + 9 * u, y + 2.5f * u, p)
         }
     }
 
