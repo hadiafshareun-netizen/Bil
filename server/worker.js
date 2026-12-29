@@ -484,7 +484,7 @@ export class Hub {
     const all = await this.state.storage.list({ limit: 5000 });
     let bytes = 0;
     for (const [k, v] of all) bytes += new TextEncoder().encode(k + JSON.stringify(v)).length;
-    return { hits: this.hits?.n || 0, keys: all.size, kb: Math.round(bytes / 1024) };
+    return { hits: this.reqs?.n || 0, keys: all.size, kb: Math.round(bytes / 1024) };
   }
   async find(code) {
     const guest = await this.state.storage.get('c:' + code), u = guest && await this.state.storage.get('p:' + guest);
@@ -501,8 +501,8 @@ export class Hub {
   }
   async fetch(req) {
     const day_ = new Date().toISOString().slice(0, 10);
-    if (this.hits?.d !== day_) this.hits = (await this.state.storage.get('hits:' + day_)) || { d: day_, n: 0 };
-    if (++this.hits.n % 25 === 0) await this.state.storage.put('hits:' + day_, this.hits);
+    if (this.reqs?.d !== day_) this.reqs = (await this.state.storage.get('hits:' + day_)) || { d: day_, n: 0 };
+    if (++this.reqs.n % 25 === 0) await this.state.storage.put('hits:' + day_, this.reqs);
     const url = new URL(req.url), ip = req.headers.get('CF-Connecting-IP') || '?', now = Date.now();
     const guarded = url.pathname.startsWith('/admin/');
     this.fails ||= new Map();
