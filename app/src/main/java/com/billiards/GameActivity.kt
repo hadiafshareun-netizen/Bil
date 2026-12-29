@@ -64,7 +64,7 @@ class GameActivity : Activity() {
         mode = intent.getIntExtra("mode", 0)
         val level = intent.getIntExtra("level", 2)
         val local = intent.getIntExtra("local", 0)
-        if (savedInstanceState == null) Ui.countPlay(this, if (mode == 0) "robot" else if (BtLink.remote != null) "online" else "bt")
+        if (s == null) Ui.countPlay(this, if (mode == 0) "robot" else if (BtLink.remote != null) "online" else "bt")
         val prefs = getSharedPreferences("b", MODE_PRIVATE)
         vibrate = prefs.getBoolean("vibe", true)
         val my = Profile.name(prefs).replace("|", " ")
