@@ -29,7 +29,7 @@ class GameActivity : Activity() {
     private var view: GameView? = null
     private var voice: Voice? = null
     private var call = IDLE
-    private var ringDialog: AlertDialog? = null
+    private var ringDialog: android.app.Dialog? = null
     private var chatLog: TextView? = null
     private val history = ArrayList<String>()
     private var chatsInGame = 0
@@ -175,7 +175,10 @@ class GameActivity : Activity() {
         then?.invoke(results.firstOrNull() == PackageManager.PERMISSION_GRANTED)
     }
 
+    private var calledThisGame = false
+
     private fun startCall() {
+        if (calledThisGame) { say("در هر بازی فقط یک بار می‌توانید تماس بگیرید"); return }
         if (view?.game?.over == true || !canTalk()) return
         val r = Talk.rules(store)
         if (!r.calls) { say("تماس فعلاً غیرفعال است"); return }
@@ -186,6 +189,7 @@ class GameActivity : Activity() {
         withMic { ok ->
             if (!ok) say("بدون اجازه‌ی میکروفون تماس ممکن نیست")
             else if (call == IDLE) {
+                calledThisGame = true
                 setCall(CALLING)
                 BtLink.send("VOICE|REQ")
                 handler.postDelayed(ringTimeout, 30_000)
@@ -232,24 +236,16 @@ class GameActivity : Activity() {
         if (!Talk.rules(store).calls) { BtLink.send("VOICE|END"); return }
         setCall(RINGING)
         handler.postDelayed(ringTimeout, 30_000)
-        ringDialog = AlertDialog.Builder(this)
-            .setTitle("📞 تماس صوتی")
-            .setMessage("حریف می‌خواهد با شما صحبت کند.")
-            .setCancelable(false)
-            .setPositiveButton("قبول") { _, _ ->
+        ringDialog = Pop.show(this, "📞 تماس صوتی", msg = "حریف می‌خواهد با شما صحبت کند", buttons = listOf(
+            Triple("✅ پاسخ", Pop.GREEN, {
                 withMic { ok ->
                     if (call == RINGING) {
-                        if (ok) connect(true) else {
-                            endCall(true)
-                            say("بدون اجازه‌ی میکروفون تماس ممکن نیست")
-                        }
+                        if (ok) connect(true) else { endCall(true); say("بدون اجازه‌ی میکروفون تماس ممکن نیست") }
                     }
                 }
-            }
-            .setNegativeButton("رد") { _, _ -> endCall(true) }
-            .create()
+            }),
+            Triple("❌ رد تماس", Pop.RED, { endCall(true) })))
         ringDialog?.setOnDismissListener { Ui.fullscreen(this) }
-        ringDialog?.show()
     }
 
     private fun connect(answer: Boolean) {
@@ -315,22 +311,35 @@ class GameActivity : Activity() {
         box.setPadding(pad, pad, pad, pad)
         val log = TextView(this)
         log.textSize = 15f
+        log.setTextColor(-1)
         val scroll = ScrollView(this)
         scroll.addView(log)
         box.addView(scroll, LinearLayout.LayoutParams(-1, Ui.dp(this, 96)))
-        val row = LinearLayout(this)
-        for (ph in v.phrases) {
-            val b = Button(this)
-            b.text = ph
-            b.isAllCaps = false
-            b.setOnClickListener { sendChat(ph) }
-            row.addView(b)
+        val rules = org.json.JSONObject(store.getString("rules", null) ?: "{}")
+        fun strip(key: String, fallback: String, size: Float) {
+            val a = rules.optJSONArray(key)
+            val items = if (a == null) fallback.split("|") else (0 until a.length()).map { a.getString(it) }
+            val row = LinearLayout(this)
+            for (ph in items) {
+                val b = TextView(this)
+                b.text = ph
+                b.textSize = size
+                b.setTextColor(-1)
+                b.background = Glass.panel(this, 18)
+                b.setPadding(Ui.dp(this, 12), Ui.dp(this, 7), Ui.dp(this, 12), Ui.dp(this, 7))
+                b.setOnClickListener { sendChat(ph) }
+                row.addView(b, LinearLayout.LayoutParams(-2, -2).apply { setMargins(pad / 4, pad / 3, pad / 4, pad / 3) })
+            }
+            val h = HorizontalScrollView(this)
+            h.addView(row)
+            box.addView(h)
         }
-        val quick = HorizontalScrollView(this)
-        quick.addView(row)
-        box.addView(quick)
+        strip("emojis", "😀|😂|😍|😎|😅|😡|👏|👍|🔥|🎱", 22f)
+        strip("quick", "سلام 👋|بزن بریم!|ضربه عالی 👏|شانس آوردی 😅|خسته نباشی", 15f)
         val line = LinearLayout(this)
         val input = EditText(this)
+        input.setTextColor(-1)
+        input.setHintTextColor(0x99FFFFFF.toInt())
         input.hint = "پیام خود را بنویسید"
         input.filters = arrayOf(InputFilter.LengthFilter(60))
         input.setSingleLine()
@@ -343,12 +352,9 @@ class GameActivity : Activity() {
         line.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         line.addView(send)
         box.addView(line)
-        val d = AlertDialog.Builder(this)
-            .setView(box)
-            .setNeutralButton(if (v.hideOpp) "نمایش پیام حریف" else "بی‌صدا کردن حریف") { _, _ -> v.hideOpp = !v.hideOpp }
-            .create()
+        val d = Pop.show(this, "💬 گفتگو", box, buttons = listOf(
+            Triple(if (v.hideOpp) "نمایش پیام حریف" else "بی‌صدا کردن حریف", Glass.BTN_BLUE, { v.hideOpp = !v.hideOpp })), x = true)
         d.setOnDismissListener { chatLog = null; Ui.fullscreen(this) }
-        d.show()
         chatLog = log
         log.text = history.joinToString("\n")
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }

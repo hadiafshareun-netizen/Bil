@@ -117,14 +117,7 @@ class HubActivity : Activity() {
             val code = item.substringBefore('|')
             line("${item.substringAfter('|')}  •  کد $code")
             val play = Glass.button(this, "بازی با این دوست", Glass.BTN_BLUE, 14f)
-            play.setOnClickListener {
-                val mine = prefs.getString("code", null)?.toLongOrNull()
-                if (mine == null) { toast("ابتدا باید کد شما دریافت شود"); return@setOnClickListener }
-                // هر دو دوست به یک شماره‌ی اتاق می‌رسند
-                val other = code.toLong()
-                val room = (minOf(mine, other) * 31 + maxOf(mine, other)) % 1000000
-                startActivity(android.content.Intent(this, OnlineActivity::class.java).putExtra("room", room.toString()))
-            }
+            play.setOnClickListener { Duel.invite(this, code, item.substringAfter('|')) }
             add(list, play)
         }
     }
@@ -248,13 +241,17 @@ class HubActivity : Activity() {
         val score = if (r == null) "" else "🏆 ${r.getInt("cups")}" + if (total) "\n${r.getInt("wins")} برد" else ""
         box.addView(cell(score, 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 76), -2))
         if (!total) box.addView(cell(if (prize > 0) "🎁 $prize\nسکه" else "", 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 68), -2))
-        add(list, box)
         val code = r?.optString("code").orEmpty()
         if (code.isNotEmpty() && r?.getBoolean("me") != true) {
-            val b = Glass.button(this, "➕ افزودن به دوستان", Glass.BTN_GREEN, 13f)
-            b.setOnClickListener { friendCall("add", code) }
-            add(list, b)
-        }
+            val line = LinearLayout(this)
+            line.gravity = Gravity.CENTER_VERTICAL
+            line.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
+            val friend = saved().any { it.startsWith("$code|") }
+            val b = Glass.button(this, if (friend) "✓" else "➕👤", Glass.BTN_GREEN, 14f)
+            if (!friend) b.setOnClickListener { friendCall("add", code) }
+            line.addView(b, LinearLayout.LayoutParams(Ui.dp(this, 64), -2).apply { marginStart = Ui.dp(this@HubActivity, 6) })
+            add(list, line)
+        } else add(list, box)
     }
 
     private fun friendCall(op: String, code: String = "", done: (JSONObject) -> Unit = {}) {

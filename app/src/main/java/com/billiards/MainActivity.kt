@@ -16,6 +16,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
+    private var pmOpen = false
     private lateinit var home: HomeView
 
     override fun onCreate(s: Bundle?) {
@@ -76,9 +77,9 @@ class MainActivity : Activity() {
                 if (::home.isInitialized) home.onlineCount = it
                 val prefs = getSharedPreferences("b", MODE_PRIVATE)
                 val pm = prefs.getString("pm", null)
-                if (pm != null && !isFinishing) {
-                    prefs.edit().remove("pm").apply()
-                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("پیام مدیر").setMessage(pm).setPositiveButton("باشه", null).show()
+                if (pm != null && !isFinishing && !pmOpen) {
+                    pmOpen = true
+                    Pop.show(this@MainActivity, "📢 پیام مدیر", msg = pm, x = true) { pmOpen = false; prefs.edit().remove("pm").apply() }
                 }
             }
             ticker.postDelayed(this, 180_000)

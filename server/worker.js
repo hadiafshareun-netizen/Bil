@@ -307,6 +307,10 @@ export class Hub {
         if (old) Object.assign(old, item); else if (list.length < 30) list.push(item);
       }
       await db.put('cfg', c);
+    } else if (action === 'chatset') {
+      const c = await this.cfg(), list = v => String(v || '').split('\n').map(x => x.replace(/[|]/g, ' ').trim().slice(0, 30)).filter(Boolean).slice(0, 30);
+      c.chatSet = { emojis: list(value?.emojis), quick: list(value?.quick) };
+      await db.put('cfg', c);
     } else if (action === 'talk') {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
       c.talk = { chat: !!value?.chat, chatDaily: int(value?.chatDaily), chatGame: int(value?.chatGame), calls: !!value?.calls, callDaily: int(value?.callDaily), extra: !!value?.extra, extraMax: int(value?.extraMax), price: int(value?.price) };
@@ -390,7 +394,7 @@ export class Hub {
     const { count } = await this.online(guest).json();
     const { fees, gid = '', store } = await this.cfg(), { jwt, ...pub } = store;
     const showCount = (await this.cfg()).showCount !== false;
-    return Response.json({ count: showCount ? count : 0, showCount, talk: 1, limits: (await this.cfg()).limits, rules: (await this.cfg()).talk, words: (await this.cfg()).words, msg, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
+    return Response.json({ count: showCount ? count : 0, showCount, talk: 1, limits: (await this.cfg()).limits, rules: { ...(await this.cfg()).talk, ...(await this.cfg()).chatSet }, words: (await this.cfg()).words, msg, gift, items, fees, gid, store: { ...pub, dyn: !!jwt } });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -459,11 +463,12 @@ export class Hub {
     await db.put('p:' + guest, u);
     return Response.json({ code: u.code });
   }
-  async friend(guest, op, code) {
+  async friend(guest, op, code, fee) {
     const db = this.state.storage, me = await db.get('p:' + guest);
     if (!me?.code || banned(me)) return new Response('denied', { status: 403 });
     const get = async c => { const g = await db.get('c:' + c); return g ? [g, await db.get('p:' + g)] : []; };
     let note = '';
+    if (op === 'invite' || op === 'poll' || op === 'yes' || op === 'no' || op === 'cancel') return this.duel(guest, me, op, code, fee, get);
     if (op !== 'list') {
       const [id, u] = await get(code);
       if (!u || id === guest) return new Response('none', { status: 404 });
@@ -485,6 +490,42 @@ export class Hub {
     let bytes = 0;
     for (const [k, v] of all) bytes += new TextEncoder().encode(k + JSON.stringify(v)).length;
     return { hits: this.reqs?.n || 0, keys: all.size, kb: Math.round(bytes / 1024) };
+  }
+  // درخواست بازی بین دوستان: ۵ دقیقه اعتبار؛ بعد از هر رد، فاصله‌ی درخواست بعدی بیشتر می‌شود
+  async duel(guest, me, op, code, fee, get) {
+    const db = this.state.storage, now = Date.now();
+    this.duels ||= new Map(); this.alive ||= new Map();
+    for (const [k, d] of this.duels) if (d.end < now) this.duels.delete(k);
+    this.alive.set(guest, now);
+    const left = d => Math.max(0, Math.round((d.end - now) / 1000));
+    if (op === 'invite') {
+      const [id] = await get(code);
+      if (!id || !me.fr?.includes(code) || !(await this.cfg()).fees.includes(fee)) return Response.json({ note: 'no' });
+      const cool = await db.get('cd:' + guest + ':' + id);
+      if (cool?.until > now) return Response.json({ note: 'wait', left: Math.round((cool.until - now) / 1000) });
+      const busy = now - (this.alive.get(id) || 0) > 25000 || [...this.duels].some(([k, d]) => k === id || d.from === id);
+      if (busy) return Response.json({ note: 'busy' });
+      const [, him] = await get(code);
+      this.duels.set(id, { from: guest, name: me.name, to: him.name, fee, room: String(100000 + Math.floor(Math.random() * 900000)), end: now + 300000, state: 'wait' });
+      return Response.json({ note: 'sent' });
+    }
+    if (op === 'cancel') { for (const [k, d] of this.duels) if (d.from === guest) this.duels.delete(k); return Response.json({ note: 'ok' }); }
+    if (op === 'yes' || op === 'no') {
+      const d = this.duels.get(guest);
+      if (!d || d.state !== 'wait') return Response.json({ note: 'gone' });
+      d.state = op; d.end = now + 60000;
+      const key = 'cd:' + d.from + ':' + guest;
+      if (op === 'yes') await db.delete(key);
+      else { const n = ((await db.get(key))?.n || 0) + 1; await db.put(key, { n, until: now + Math.min(30, 2 + (n - 1) * 3) * 60000 }); }
+      return Response.json({ note: 'ok', room: d.room });
+    }
+    const mine = this.duels.get(guest);
+    let out = null;
+    for (const [k, d] of this.duels) if (d.from === guest) {
+      out = { state: d.state, name: d.to, fee: d.fee, room: d.room, left: left(d) };
+      if (d.state !== 'wait') this.duels.delete(k);
+    }
+    return Response.json({ in: mine?.state === 'wait' ? { name: mine.name, fee: mine.fee } : null, out });
   }
   async find(code) {
     const guest = await this.state.storage.get('c:' + code), u = guest && await this.state.storage.get('p:' + guest);
@@ -528,7 +569,7 @@ export class Hub {
     if (url.pathname === '/board') return this.board(url.searchParams.get('guest'));
     if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '', url.searchParams.get('coins'), url.searchParams.get('level'), url.searchParams.get('cups'));
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
-    if (url.pathname === '/friend') return this.friend(url.searchParams.get('guest') || '', url.searchParams.get('op'), url.searchParams.get('code') || '');
+    if (url.pathname === '/friend') return this.friend(url.searchParams.get('guest') || '', url.searchParams.get('op'), url.searchParams.get('code') || '', Number(url.searchParams.get('fee')) || 0);
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news(url.searchParams.get('guest') || '');
     if (url.pathname === '/admin/post' && req.method === 'POST') return this.post(req);
