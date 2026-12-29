@@ -439,13 +439,13 @@ export class Hub {
     // بازی کوتاه‌تر از ۲۰ ثانیه ثبت نمی‌شود (جلوگیری از ساختن برد)
     if (!(Date.now() - a.t >= 20000)) return;
     const win = claim === '1' ? a : b;
-    await this.award(win.guest, (claim === '1' ? b : a).guest, Math.floor(Number(win.room.split('-')[0]) / 10));
+    await this.award(win.guest, (claim === '1' ? b : a).guest, Math.floor(Number(win.room.split('-')[0]) / 10), Math.floor(Number((win.guest === a.guest ? b : a).room.split('-')[0]) / 10));
     await this.win(win.guest, win.name || 'بازیکن', Math.floor(Number(win.room.split('-')[0]) / 10), Number(win.room.split('-')[0]));
   }
-  async award(winner, loser, n) {
+  async award(winner, loser, n, ln = n) {
     const db = this.state.storage, w = await db.get('p:' + winner), l = await db.get('p:' + loser);
     if (w) { w.played = true; w.cups = Math.min(1e7, (w.cups || 0) + n); await db.put('p:' + winner, w); }
-    if (l) { const c = l.cups || 0; l.played = true; l.cups = Math.max(0, c - Math.floor(c >= 500 ? n / 2 : c >= 400 ? n / 4 : 0)); await db.put('p:' + loser, l); }
+    if (l) { const c = l.cups || 0; l.played = true; l.cups = Math.max(0, c - Math.floor(c >= 500 ? ln / 2 : c >= 400 ? ln / 4 : 0)); await db.put('p:' + loser, l); }
   }
   async me(guest, name) {
     if (!/^[0-9a-f-]{36}$/.test(guest)) return new Response('Bad request', { status: 400 });
@@ -544,7 +544,7 @@ export class Hub {
     const [client, ws] = Object.values(new WebSocketPair());
     const other = this.state.getWebSockets().find(w => {
       const a = w.deserializeAttachment();
-      return w.readyState === 1 && !a.peer && a.room === room && a.guest !== guest;
+      return w.readyState === 1 && !a.peer && a.room.split('-')[1] === room.split('-')[1] && a.guest !== guest;
     });
     const id = crypto.randomUUID(), a = { id, guest, room, peer: null, t: Date.now() };
     this.state.acceptWebSocket(ws, [id]);

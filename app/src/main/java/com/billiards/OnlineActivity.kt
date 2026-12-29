@@ -99,7 +99,7 @@ class OnlineActivity : Activity() {
         }
         val guest = prefs.getString("guest", null)
             ?: UUID.randomUUID().toString().also { prefs.edit().putString("guest", it).apply() }
-        status.text = "منتظر حریف با ورودی $fee…"
+        status.text = "منتظر حریف…"
         val room = if (code.isEmpty()) "$fee" else "$fee-$code"
         showSearch("ورودی $fee سکه")
         Online.play(guest, room, { local ->
