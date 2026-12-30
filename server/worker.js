@@ -8,7 +8,7 @@ export default {
       + '<p>برای بازی آنلاین این اطلاعات روی سرور ذخیره می‌شود: شناسه‌ی تصادفی دستگاه، نام نمایشی، سکه، سطح، جام، بردها، خریدها و در صورت ورود با جیمیل، نشانی ایمیل.</p>'
       + '<p>پرداخت‌ها از طریق کافه‌بازار انجام می‌شود و اطلاعات کارت بانکی به ما نمی‌رسد.</p><p>دوربین فقط برای خواندن کد QR و دسترسی بلوتوث و مکان (در اندرویدهای قدیمی) فقط برای اتصال دو گوشی است.</p>'
       + '<p>این اطلاعات برای تبلیغات فروخته نمی‌شود. برای پرسش یا درخواست درباره‌ی اطلاعات خود، از راه پشتیبانی درج‌شده در صفحه‌ی بازی در بازار تماس بگیرید.</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/join', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend', '/contact', '/card'].includes(p);
+    const ok = p === '/play' || p === '/bell' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/join', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend', '/contact', '/card'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -534,7 +534,7 @@ export class Hub {
         if (me.fr?.includes(code)) note = 'already';
         else if (me.req?.includes(code)) { join(); note = 'friends'; }
         else if (me.asked?.[code] === today) note = 'daily';
-        else { u.req = add(u.req, me.code); u.reqAt = { ...u.reqAt, [me.code]: Date.now() }; me.asked = { ...me.asked, [code]: today }; note = 'sent'; }
+        else { u.req = add(u.req, me.code); u.reqAt = { ...u.reqAt, [me.code]: Date.now() }; me.asked = { ...me.asked, [code]: today }; note = 'sent'; this.ring(id); }
       } else if (op === 'accept' && me.req?.includes(code)) join();
       else if (op === 'reject') me.req = del(me.req, code);
       else if (op === 'remove') { me.fr = del(me.fr, code); u.fr = del(u.fr, me.code); }
@@ -561,17 +561,18 @@ export class Hub {
       if (!id || !me.fr?.includes(code) || !(await this.cfg()).fees.includes(fee)) return Response.json({ note: 'no' });
       const cool = await db.get('cd:' + guest + ':' + id);
       if (cool?.until > now) return Response.json({ note: 'wait', left: Math.round((cool.until - now) / 1000) });
-      const busy = now - (this.alive.get(id) || 0) > 25000 || [...this.duels].some(([k, d]) => k === id || d.from === id);
+      const busy = !this.state.getWebSockets('b:' + id).length || [...this.duels].some(([k, d]) => k === id || d.from === id);
       if (busy) return Response.json({ note: 'busy' });
       const [, him] = await get(code);
       this.duels.set(id, { from: guest, name: me.name, to: him.name, fee, room: String(100000 + Math.floor(Math.random() * 900000)), end: now + 300000, state: 'wait' });
+      this.ring(id);
       return Response.json({ note: 'sent' });
     }
-    if (op === 'cancel') { for (const [k, d] of this.duels) if (d.from === guest) this.duels.delete(k); return Response.json({ note: 'ok' }); }
+    if (op === 'cancel') { for (const [k, d] of this.duels) if (d.from === guest) { this.duels.delete(k); this.ring(k); } return Response.json({ note: 'ok' }); }
     if (op === 'yes' || op === 'no') {
       const d = this.duels.get(guest);
       if (!d || d.state !== 'wait') return Response.json({ note: 'gone' });
-      d.state = op; d.end = now + 60000;
+      d.state = op; d.end = now + 60000; this.ring(d.from);
       const key = 'cd:' + d.from + ':' + guest;
       if (op === 'yes') await db.delete(key);
       else { const n = ((await db.get(key))?.n || 0) + 1; await db.put(key, { n, until: now + Math.min(30, 2 + (n - 1) * 3) * 60000 }); }
@@ -688,17 +689,18 @@ export class Hub {
     if (url.pathname === '/admin/post' && req.method === 'POST') return this.post(req);
     if (url.pathname === '/admin/players') return this.players(req);
     if (url.pathname === '/admin/act' && req.method === 'POST') return this.act(req);
+    if (url.pathname === '/bell') return this.bell(url.searchParams.get('guest') || '');
     const guest = url.searchParams.get('guest') || '', room = url.searchParams.get('room') || '';
     if (!/^[0-9a-f-]{36}$/.test(guest) || !/^\d{1,7}(-\d{1,6})?$/.test(room) || !(await this.cfg()).fees.includes(Number(room.split('-')[0])))
       return new Response('Bad request', { status: 400 });
     if ((await this.cfg()).maint) return new Response('maintenance', { status: 503 });
     if (banned(await this.state.storage.get('p:' + guest))) return new Response('banned', { status: 403 });
     // هر بازیکن فقط یک اتصال دارد
-    for (const w of this.state.getWebSockets()) if (w.deserializeAttachment().guest === guest) w.close(4001, 'replaced');
+    for (const w of this.state.getWebSockets()) if (!w.deserializeAttachment().bell && w.deserializeAttachment().guest === guest) w.close(4001, 'replaced');
     const [client, ws] = Object.values(new WebSocketPair());
     const other = this.state.getWebSockets().find(w => {
       const a = w.deserializeAttachment();
-      return w.readyState === 1 && !a.peer && a.room.split('-')[1] === room.split('-')[1] && a.guest !== guest;
+      return w.readyState === 1 && !a.bell && !a.peer && a.room.split('-')[1] === room.split('-')[1] && a.guest !== guest;
     });
     const id = crypto.randomUUID(), a = { id, guest, room, peer: null, t: Date.now() };
     this.state.acceptWebSocket(ws, [id]);
@@ -710,8 +712,21 @@ export class Hub {
     if (other) { other.send('MATCHED|0'); ws.send('MATCHED|1'); }
     return new Response(null, { status: 101, webSocket: client });
   }
+  // زنگ: اتصال بی‌کار؛ گوشی فقط وقتی خبری هست از سرور سؤال می‌کند
+  async bell(guest) {
+    const u = await this.state.storage.get('p:' + guest);
+    if (!u || banned(u)) return new Response('denied', { status: 403 });
+    for (const w of this.state.getWebSockets('b:' + guest)) w.close(4001, 'replaced');
+    const [client, ws] = Object.values(new WebSocketPair());
+    this.state.acceptWebSocket(ws, ['b:' + guest]);
+    ws.serializeAttachment({ bell: true, guest });
+    if (this.duels?.has(guest) || u.req?.length) ws.send('RING');
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  ring(id) { for (const w of this.state.getWebSockets('b:' + id)) try { w.send('RING'); } catch {} }
   peer(ws) { const id = ws.deserializeAttachment().peer; return id ? this.state.getWebSockets(id)[0] : null; }
   webSocketMessage(ws, msg) {
+    if (ws.deserializeAttachment().bell) return;
     if (msg === 'RESULT|0' || msg === 'RESULT|1') return this.result(ws, msg.slice(7));
     const sec = Math.floor(Date.now() / 1000);
     let r = this.rate.get(ws);

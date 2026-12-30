@@ -27,6 +27,13 @@ object Online {
     }
 
     /** پاسخ سرور؛ در خطا null و کد وضعیت (۰ یعنی شبکه) */
+    fun bell(guest: String, ring: () -> Unit, lost: (WebSocket) -> Unit): WebSocket =
+        http.newWebSocket(Request.Builder().url("https://$HOST/bell?guest=$guest").build(), object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) = ring()
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); lost(webSocket) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) = lost(webSocket)
+        })
+
     fun call(path: String, token: String?, body: JSONObject?, cb: (JSONObject?, Int) -> Unit) {
         val b = Request.Builder().url("https://$HOST$path")
         if (token != null) b.header("Authorization", "Bearer $token")

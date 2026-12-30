@@ -44,7 +44,6 @@ nav button.on,.bar{background:linear-gradient(90deg,var(--a),var(--b))}
 <section id=s3 hidden>
 <div class=c><b>🔑 ورود با جیمیل</b><input id=gid placeholder="Web Client ID"><button class=ok onclick="act('','gid',gid.value)">ذخیره</button></div>
 <div class=c><b>بازیابی پشتیبان</b><textarea id=bk rows=3 placeholder="متن پشتیبان را اینجا بچسبانید"></textarea><button class=no onclick="restore()">بازیابی برد و یادداشت</button></div>
-<div class=c><label><input type=checkbox id=auto style="width:auto"> تازه‌سازی خودکار داشبورد هر ۳۰ ثانیه</label></div>
 <div class=c><b>حالت تعمیرات</b><br><small>بازی آنلاین جدید بسته می‌شود</small><br><button id=mb onclick="toggle()"></button></div>
 <div class=c><b>📞 تماس و 💬 چت</b><br>
 <label><input type=checkbox id=tcalls style="width:auto"> تماس صوتی فعال</label><br>
@@ -88,7 +87,6 @@ function pickAll(){sel.clear();for(const p of found.slice(0,40))sel.add(p.code);
 async function bulk(a){if(!sel.size)return toast('بازیکنی انتخاب نشده',true);const x=await ui(a==='gift'?'چند سکه به هر نفر؟':'چند ساعت؟ (۰ = دائمی)',a==='gift'?'':'24');if(x===null||!/^[0-9]+$/.test(x)||(a==='gift'&&!Number(x))||!await ui('برای '+sel.size+' نفر انجام شود؟'))return;try{for(const c of [...sel]){await api('/admin/act',{code:c,action:a,value:Number(x)});sel.delete(c)}toast('انجام شد')}catch(e){fail(e)}load()}
 async function reward(w){const n=Number(prize.value);if(n>0&&await ui('جایزه به برترین‌ها داده شود؟')){prize.value='';act(w,'top',n)}}
 async function restore(){if(bk.value&&await ui('برد و یادداشت‌ها جایگزین شوند؟')){act('','restore',bk.value);bk.value=''}}
-setInterval(()=>{if(D&&auto.checked&&!s0.hidden&&!document.hidden)load()},30000);
 async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+localStorage.k},body:body&&JSON.stringify(body)});if(!r.ok)throw r.status;return r.json()}
 function toast(m,bad){tt.textContent=m;tt.style.background=bad?'#b5173a':'';tt.hidden=false;clearTimeout(tt.t);tt.t=setTimeout(()=>tt.hidden=true,2500)}
 // پنجره‌ی پایین: بدون مقدار = تأیید، با مقدار = ورودی
@@ -98,7 +96,7 @@ function el(tag,txt,cls){const e=document.createElement(tag);e.textContent=txt;i
 function tab(n){for(let i=0;i<6;i++){document.getElementById('s'+i).hidden=i!==n;document.querySelectorAll('nav button')[i].className=i===n?'on':''}}
 function when(t){return t?new Date(t).toLocaleString('fa-IR',{dateStyle:'short',timeStyle:'short'}):'نامشخص'}
 async function load(){try{D=await api('/admin/players');login.hidden=true;app.hidden=false;usage();if(!pz.children.length)setPrizes(['','','']);dash();draw();tools();events();raceList();shopForm();inviteForm();sales();gid.value=D.cfg.gid||''}catch(e){fail(e)}}
-async function act(code,action,value){try{await api('/admin/act',{code,action,value});await load()}catch(e){fail(e)}}
+async function act(code,action,value){try{await api('/admin/act',{code,action,value});toast('انجام شد؛ برای دیدن تغییر «تازه‌سازی» را بزنید')}catch(e){fail(e)}}
 async function post(v){try{await api('/admin/post',{type:type.value,text:v,delay:delay.value});text.value=delay.value='';toast('انجام شد');load()}catch(e){fail(e)}}
 async function giftAll(who){const n=Number(all.value);if(n>0&&await ui(n+' سکه برای '+(who?'فعال‌های هفته':'همه')+' ارسال شود؟')){all.value='';act(who,'giftall',n)}}
 function dash(){s0.textContent='';const P=D.players,g=el('div','','g'),t=D.days[364];

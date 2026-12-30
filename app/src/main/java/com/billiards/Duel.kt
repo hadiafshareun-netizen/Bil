@@ -66,7 +66,7 @@ object Duel {
     private val tick = object : Runnable {
         override fun run() {
             poll()
-            main.postDelayed(this, if (waiting != null) 3_000 else 8_000)
+            if (waiting != null) main.postDelayed(this, 5_000)
         }
     }
 
@@ -92,13 +92,23 @@ object Duel {
     fun resume(a: Activity) {
         host = a
         main.removeCallbacks(tick)
-        main.post(tick)
+        main.removeCallbacks(hangUp)
+        if (hot) main.post(tick)
+        if (bell != null) return
+        val guest = a.getSharedPreferences("b", Context.MODE_PRIVATE).getString("guest", null) ?: return
+        bell = Online.bell(guest, { main.post { hot = true; main.removeCallbacks(tick); main.post(tick) } },
+            { s -> main.post { if (bell === s) bell = null } })
     }
+
+    private var bell: okhttp3.WebSocket? = null
+    private var hot = false
+    private val hangUp = Runnable { bell?.close(1000, null); bell = null }
 
     fun pause(a: Activity) {
         if (host !== a) return
         stopLink(null)
         main.removeCallbacks(tick)
+        main.postDelayed(hangUp, 5_000)
         incoming?.dismiss(); incoming = null
         waiting?.dismiss(); waiting = null
         host = null
@@ -189,6 +199,8 @@ object Duel {
         })))
         main.removeCallbacks(count)
         main.post(count)
+        main.removeCallbacks(tick)
+        main.postDelayed(tick, 5_000)
     }
 
     private fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
@@ -197,6 +209,7 @@ object Duel {
         val a = host ?: return
         call(a, "op=poll") { j ->
             if (j == null) return@call
+            hot = !j.isNull("in") || !j.isNull("req")
             val out = j.optJSONObject("out")
             if (out != null) {
                 val name = out.optString("name")

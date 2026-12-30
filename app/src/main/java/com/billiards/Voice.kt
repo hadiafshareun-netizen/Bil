@@ -84,7 +84,7 @@ class Voice(private val ctx: Context, private val send: (String) -> Unit) {
                 // سکوت فرستاده نمی‌شود تا حجم و مصرف سرور کم شود
                 var sum = 0.0
                 for (s in pcm) sum += s.toDouble() * s
-                if (Math.sqrt(sum / FRAME) > SILENCE) hang = 5 else if (hang > 0) hang--
+                if (Math.sqrt(sum / FRAME) > SILENCE) hang = 3 else if (hang > 0) hang--
                 if (!muted && hang > 0 && running)
                     send("VOICE|D|" + Base64.encodeToString(codec.encode(pcm), Base64.NO_WRAP))
             }
@@ -206,7 +206,7 @@ class Voice(private val ctx: Context, private val send: (String) -> Unit) {
 
     companion object {
         private const val RATE = 8000
-        private const val FRAME = 800
+        private const val FRAME = 1600
         private const val SILENCE = 300.0
     }
 }
