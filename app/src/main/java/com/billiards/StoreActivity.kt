@@ -315,13 +315,20 @@ class StoreActivity : ComponentActivity() {
             else -> { st.text = "قیمت: ${shop.label(item.id)}   •   🎁 ${shop.bonus} سکه هدیه"; st.setTextColor(0xFFFFD54F.toInt()) }
         }
         box.addView(st)
+        var sheet: android.app.Dialog? = null
+        val need = Cards.cost(prefs, item.id)
+        if (!owned && need > 0) {
+            val cb = Glass.button(this, "🃏 دریافت با $need کارت طلایی (بدون سکه‌ی هدیه)", Glass.BTN_GOLD, 14f)
+            cb.setOnClickListener { sheet?.dismiss(); Cards.buy(this, prefs, item.id) { build() } }
+            box.addView(cb)
+        }
 
         val okText = when {
             equipped -> null
             owned -> "انتخاب"
             else -> "خرید  ${shop.label(item.id)}"
         }
-        Glass.sheet(this, item.name, box, okText, {
+        sheet = Glass.sheet(this, item.name, box, okText, {
             if (!owned) { shop.buy(item.id); return@sheet }
             prefs.edit().putString(kind, item.id).apply()
             build()

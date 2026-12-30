@@ -104,7 +104,8 @@ class EventsUi(private val a: Activity, private val list: LinearLayout) {
         val c = if (won) card(0xFF0B8F5A, 0xFF065F46) else card(0xFFC2185B, 0xFF5E35B1)
         c.addView(text("🏆", 40f))
         c.addView(text(o.getString("title"), 21f, -1, true))
-        c.addView(text("🪙 ${fa(o.getInt("reward"))} سکه", 17f, gold, true).apply {
+        c.addView(text("", 17f, gold, true).apply {
+            text = Cards.prize(a, o.getInt("reward"), o.optInt("cards"))
             background = bg(0x66000000, 0x66000000)
             setPadding(dp(18), dp(6), dp(18), dp(6))
         }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(6) })
@@ -135,7 +136,12 @@ class EventsUi(private val a: Activity, private val list: LinearLayout) {
         val prizes = o.getJSONArray("prizes")
         val left = o.getInt("left")
         c.addView(text("🏁 ${o.getString("title")}", 21f, -1, true))
-        c.addView(text((0 until prizes.length()).joinToString("   ") { "${listOf("🥇", "🥈", "🥉").getOrElse(it) { _ -> "نفر ${fa(it + 1)}:" }} ${fa(prizes.getInt(it))}" }, 17f, gold, true))
+        val gifts = o.optJSONArray("cardPrizes")
+        for (n in 0 until prizes.length()) {
+            val line = android.text.SpannableStringBuilder("${listOf("🥇", "🥈", "🥉").getOrElse(n) { "نفر ${fa(n + 1)}:" }}  ")
+            line.append(Cards.prize(a, prizes.getInt(n), gifts?.optInt(n) ?: 0))
+            c.addView(text("", 17f, gold, true).apply { text = line })
+        }
         c.addView(text("جام‌های شما در این رویداد: ${fa(o.getInt("have"))}", 15f))
         c.addView(text("⏳ ${fa(left / 24)} روز و ${fa(left % 24)} ساعت مانده • جایزه خودکار واریز می‌شود", 12f, 0xDDFFFFFF.toInt()))
         rules(c, o)

@@ -69,10 +69,10 @@ export class Hub {
     const now = Date.now(), left = key => { let n = 1; while (n < 32 && key(now + n * 864e5) === key(now)) n++; return n; };
     const d = (await this.state.storage.get('news')) || { news: [], week: '', month: '' };
     const c = await this.cfg(), u = (await this.state.storage.get('p:' + guest)) || {};
-    const challenges = c.challenges.filter(x => x.end > now).map(x => ({ title: x.title, type: x.type, minFee: x.minFee, cap: x.cap, rules: x.rules, goal: x.goal, reward: x.reward, have: Math.min(x.goal, u.ch?.[x.id] || 0), left: Math.ceil((x.end - now) / 36e5) }));
+    const challenges = c.challenges.filter(x => x.end > now).map(x => ({ title: x.title, type: x.type, minFee: x.minFee, cap: x.cap, rules: x.rules, goal: x.goal, reward: x.reward, cards: x.cards || 0, have: Math.min(x.goal, u.ch?.[x.id] || 0), left: Math.ceil((x.end - now) / 36e5) }));
     const today = u.claim === day(now), streak = today || u.claim === day(now) - 1 ? u.streak || 0 : 0;
     const attend = c.attend.on ? { rewards: c.attend.rewards, done: today ? (streak - 1) % 7 + 1 : streak % 7, today } : null;
-    const races = c.races.filter(r => !r.paid).map(r => ({ title: r.title, minFee: r.minFee, rules: r.rules, prizes: r.prizes, have: u.ev?.[r.id] || 0, left: Math.max(0, Math.ceil((r.end - now) / 36e5)) }));
+    const races = c.races.filter(r => !r.paid).map(r => ({ title: r.title, minFee: r.minFee, rules: r.rules, prizes: r.prizes, cardPrizes: r.cardPrizes || r.prizes.map(() => r.cards || 0), have: u.ev?.[r.id] || 0, left: Math.max(0, Math.ceil((r.end - now) / 36e5)) }));
     return Response.json({ races, challenges, attend, news: d.news.filter(n => n.t <= now), week: d.week, month: d.month, weekLeft: left(weekKey), monthLeft: left(monthKey) });
   }
   admin(req) {
@@ -91,7 +91,7 @@ export class Hub {
       if (r.paid || r.end > now) continue;
       r.paid = true; await db.put('cfg', c);
       const top = this.ranked([...(await db.list({ prefix: 'p:' }))], r.id).slice(0, r.prizes.length);
-      for (const [i, [id, u]] of top.entries()) { await this.claim(id.slice(2), '🏁 رویداد ' + r.title + ' (نفر ' + (i + 1) + ')', r.prizes[i], r.cards); }
+      for (const [i, [id, u]] of top.entries()) { await this.claim(id.slice(2), '🏁 رویداد ' + r.title + ' (نفر ' + (i + 1) + ')', r.prizes[i], r.cardPrizes?.[i] ?? r.cards); }
       r.winners = top.map(([, u], i) => (i + 1) + '. ' + u.name + ' (' + r.prizes[i] + ' سکه)').join('، ') || 'بدون برنده';
       await db.put('cfg', c);
       const d = (await db.get('news')) || { news: [], week: '', month: '' };
@@ -276,6 +276,7 @@ export class Hub {
       const packs = (value?.packs || []).slice(0, 30).map(x => ({ sku: String(x.sku).trim(), title: String(x.title).slice(0, 40), coins: int(x.coins), price: big(x.price), on: !!x.on }));
       if (packs.some(x => !/^[a-z0-9_.]{1,60}$/i.test(x.sku) || isItem(x.sku) || !x.coins || !x.price) || new Set(packs.map(x => x.sku)).size !== packs.length) return new Response('bad', { status: 400 });
       const items = Object.fromEntries(Object.entries(value?.items || {}).filter(([k]) => isItem(k)).map(([k, v]) => [k, { price: v.price ? big(v.price) : undefined, off: !!v.off }]));
+      c.cards = { ...c.cards, items: Object.fromEntries(Object.entries(value?.items || {}).filter(([k, v]) => isItem(k) && int(v.cards)).map(([k, v]) => [k, int(v.cards)])) };
       c.store = { price: big(value?.price) || STORE.price, bonus: int(value?.bonus), rsa: String(value?.rsa || '').replace(/\s/g, '').slice(0, 1000), jwt: String(value?.jwt || '').trim().slice(0, 1000), packs, items };
       await db.put('cfg', c);
     } else if (action === 'invite') {
@@ -287,7 +288,7 @@ export class Hub {
       if (action === 'rdel') c.races = c.races.filter(x => x.id !== code);
       else if (action === 'rend') { if (old) old.end = now; }
       else {
-        const item = { title: String(value?.title || '').slice(0, 80), prizes: (Array.isArray(value?.prizes) ? value.prizes : []).slice(0, 50).map(int), end: now + Math.min(365, Math.max(1, int(value?.days))) * 864e5, minFee: int(value?.minFee), rules: String(value?.rules || '').slice(0, 500), cards: Math.min(1000, int(value?.cards)) };
+        const item = { title: String(value?.title || '').slice(0, 80), prizes: (Array.isArray(value?.prizes) ? value.prizes : []).slice(0, 50).map(int), end: now + Math.min(365, Math.max(1, int(value?.days))) * 864e5, minFee: int(value?.minFee), rules: String(value?.rules || '').slice(0, 500), cardPrizes: (Array.isArray(value?.cardPrizes) ? value.cardPrizes : []).slice(0, 50).map(v => Math.min(1000, int(v))) };
         if (old && !old.paid) Object.assign(old, item); else c.races = [{ id: crypto.randomUUID(), ...item }, ...c.races].slice(0, 20);
       }
       await db.put('cfg', c); await this.settle();
@@ -309,7 +310,7 @@ export class Hub {
       await db.put('cfg', c);
     } else if (action === 'cards') {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
-      c.cards = { n: int(value?.n), coins: int(value?.coins), items: Object.fromEntries(Object.entries(value?.items || {}).filter(([k, v]) => isItem(k) && int(v)).map(([k, v]) => [k, int(v)])) };
+      c.cards = { ...c.cards, n: int(value?.n), coins: int(value?.coins) };
       await db.put('cfg', c);
     } else if (action === 'claim') {
       const list = (await db.get('claims')) || [], x = list.find(y => y.id === value?.id);

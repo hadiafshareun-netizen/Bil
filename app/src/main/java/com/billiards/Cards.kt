@@ -12,6 +12,20 @@ object Cards {
     private fun cfg(p: SharedPreferences) = JSONObject(p.getString("cardcfg", null) ?: "{}")
     fun cost(p: SharedPreferences, id: String) = cfg(p).optJSONObject("items")?.optInt(id) ?: 0
 
+    /** «۱۰۰ 🪙» و اگر کارت داشت «۲ [تصویر کارت]»؛ بخش صفر نشان داده نمی‌شود */
+    fun prize(a: Activity, coins: Int, cards: Int): CharSequence {
+        val out = android.text.SpannableStringBuilder()
+        if (coins > 0) out.append("\u200F$coins 🪙")
+        if (cards > 0) {
+            if (out.isNotEmpty()) out.append("  +  ")
+            out.append("\u200F$cards  ")
+            val icon = a.assets.open("goldcard.webp").use { android.graphics.drawable.BitmapDrawable(a.resources, BitmapFactory.decodeStream(it)) }
+            icon.setBounds(0, 0, Ui.dp(a, 17), Ui.dp(a, 23))
+            out.append("▮", android.text.style.ImageSpan(icon), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return out
+    }
+
     private fun image(a: Activity) = ImageView(a).apply {
         a.assets.open("goldcard.webp").use { setImageBitmap(BitmapFactory.decodeStream(it)) }
         adjustViewBounds = true

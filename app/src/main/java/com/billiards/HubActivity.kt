@@ -244,12 +244,12 @@ class HubActivity : Activity() {
         for (i in 0 until count) {
             val r = rows.getOrNull(i)
             val rank = r?.getInt("rank") ?: (i + 1)
-            row(rank, r, prizes?.optInt(rank - 1) ?: 0, event == null)
+            row(rank, r, prizes?.optInt(rank - 1) ?: 0, event == null, event?.optJSONArray("cardPrizes")?.optInt(rank - 1) ?: 0)
         }
     }
 
     /** ستون‌ها عرض ثابت دارند تا همه‌ی ردیف‌ها زیر هم باشند */
-    private fun row(rank: Int, r: JSONObject?, prize: Int, total: Boolean) {
+    private fun row(rank: Int, r: JSONObject?, prize: Int, total: Boolean, gold: Int = 0) {
         val box = LinearLayout(this)
         box.layoutDirection = View.LAYOUT_DIRECTION_RTL
         box.gravity = Gravity.CENTER_VERTICAL
@@ -267,7 +267,7 @@ class HubActivity : Activity() {
         box.addView(cell(name, 15f, Gravity.START), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = Ui.dp(this@HubActivity, 8) })
         val score = if (r == null) "" else "🏆 ${r.getInt("cups")}" + if (total) "\n${r.getInt("wins")} برد" else ""
         box.addView(cell(score, 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 76), -2))
-        if (!total) box.addView(cell(if (prize > 0) "🎁 $prize\nسکه" else "", 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 68), -2))
+        if (!total) box.addView(cell("", 14f, Gravity.CENTER).apply { text = Cards.prize(this@HubActivity, prize, gold) }, LinearLayout.LayoutParams(Ui.dp(this, 68), -2))
         add(list, box)
     }
 
