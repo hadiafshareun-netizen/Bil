@@ -26,6 +26,17 @@ object Cards {
         return out
     }
 
+    /** موجودی از سرور؛ op یکی از sync ،buy ،use */
+    fun call(p: SharedPreferences, query: String, done: (Boolean) -> Unit = {}) {
+        val guest = p.getString("guest", null) ?: return done(false)
+        Online.call("/card?guest=$guest&have=${count(p)}&$query", null, null) { j, _ ->
+            if (j != null) p.edit().putInt("cards", j.optInt("cards")).apply()
+            done(j?.optBoolean("ok") == true)
+        }
+    }
+
+    private fun fail(a: Activity) = Toast.makeText(a, "انجام نشد؛ اینترنت را بررسی کنید", Toast.LENGTH_LONG).show()
+
     private fun image(a: Activity) = ImageView(a).apply {
         a.assets.open("goldcard.webp").use { setImageBitmap(BitmapFactory.decodeStream(it)) }
         adjustViewBounds = true
@@ -49,7 +60,9 @@ object Cards {
                 Pop.show(a, "خرید کارت طلایی", msg = "$n کارت با $coins سکه بخرید؟", buttons = listOf(
                     Triple("خرید", Pop.GREEN, {
                         if (Profile.wallet(p) < coins) Toast.makeText(a, "سکه کافی نیست", Toast.LENGTH_LONG).show()
-                        else { p.edit().putInt("wallet", Profile.wallet(p) - coins).putInt("cards", count(p) + n).apply(); done() }
+                        else call(p, "op=buy") { ok ->
+                            if (ok) { p.edit().putInt("wallet", Profile.wallet(p) - coins).apply(); done() } else fail(a)
+                        }
                     }),
                     Triple("انصراف", Pop.RED, { })))
             }
@@ -63,7 +76,9 @@ object Cards {
         Pop.show(a, "دریافت با کارت طلایی", msg = "این وسیله $need کارت می‌خواهد. کارت‌های شما: ${count(p)}", buttons = listOf(
             Triple("دریافت", Pop.GREEN, {
                 if (count(p) < need) Toast.makeText(a, "کارت کافی نیست", Toast.LENGTH_LONG).show()
-                else { p.edit().putInt("cards", count(p) - need).putBoolean("own_$id", true).apply(); done() }
+                else call(p, "op=use&item=$id") { ok ->
+                    if (ok) { p.edit().putBoolean("own_$id", true).apply(); done() } else fail(a)
+                }
             }),
             Triple("انصراف", Pop.RED, { })))
     }

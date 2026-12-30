@@ -8,7 +8,7 @@ export default {
       + '<p>برای بازی آنلاین این اطلاعات روی سرور ذخیره می‌شود: شناسه‌ی تصادفی دستگاه، نام نمایشی، سکه، سطح، جام، بردها، خریدها و در صورت ورود با جیمیل، نشانی ایمیل.</p>'
       + '<p>پرداخت‌ها از طریق کافه‌بازار انجام می‌شود و اطلاعات کارت بانکی به ما نمی‌رسد.</p><p>دوربین فقط برای خواندن کد QR و دسترسی بلوتوث و مکان (در اندرویدهای قدیمی) فقط برای اتصال دو گوشی است.</p>'
       + '<p>این اطلاعات برای تبلیغات فروخته نمی‌شود. برای پرسش یا درخواست درباره‌ی اطلاعات خود، از راه پشتیبانی درج‌شده در صفحه‌ی بازی در بازار تماس بگیرید.</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend', '/contact'].includes(p);
+    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend', '/contact', '/card'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -58,7 +58,7 @@ export class Hub {
     const row = (id, u, cups) => ({ name: u.name, code: u.code || '', me: id === 'p:' + me, cups, wins: u.all || 0 });
     const top = list => { list.forEach((r, i) => r.rank = i + 1); return list.filter(r => r.rank <= 50 || r.me); };
     const rows = top(all.filter(([id, u]) => id === 'p:' + me || (!banned(u) && !u.flag)).map(([id, u]) => row(id, u, u.cups || 0)).filter(r => r.cups > 0 || r.wins > 0).sort((a, b) => b.cups - a.cups || b.wins - a.wins));
-    const events = c.races.filter(r => now - r.end < 864e5).map(r => ({ id: r.id, title: r.title, prizes: r.prizes, left: Math.max(0, Math.floor((r.end - now) / 1000)),
+    const events = c.races.filter(r => now - r.end < 864e5).map(r => ({ id: r.id, title: r.title, prizes: r.prizes, cardPrizes: r.cardPrizes || r.prizes.map(() => r.cards || 0), left: Math.max(0, Math.floor((r.end - now) / 1000)),
       rows: top(this.ranked(all, r.id).map(([id, u]) => row(id, u, u.ev[r.id]))) }));
     return Response.json({ rows, events });
   }
@@ -228,7 +228,7 @@ export class Hub {
     const invites = accts.filter(a => a.used).sort((a, b) => b.usedAt - a.usedAt).map(a => ({ who: who(a), by: who(owner.get(a.used)), whoCode: pc(a), byCode: pc(owner.get(a.used)), t: a.usedAt }));
     const mail = new Map([...(await db.list({ prefix: 'g:' })).values()].map(a => ['p:' + a.guest, a.email]));
     return Response.json({ claims: await this.claims(), usage: await this.usage(), inbox: (await db.get('inbox')) || [],  invites, buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
-      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], played: !!u.played, cups: u.cups || 0, gm: mail.has(id), email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
+      players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], played: !!u.played, cups: u.cups || 0, cards: u.cards || 0, gm: mail.has(id), email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -401,7 +401,6 @@ export class Hub {
           }
         }
         if (u.gift) { gift = u.gift; u.gift = 0; }
-      cardGift = u.cardGift || 0; u.cardGift = 0;
         if (u.msg) { msg = u.msg; delete u.msg; }
         // نسخه‌ی جدید بازی سکه و سطح را گزارش می‌دهد؛ کسر سکه فقط برای همین نسخه
         if (coins !== null) {
@@ -593,6 +592,24 @@ export class Hub {
     }
     return out;
   }
+  // موجودی کارت طلایی روی سرور نگه داشته می‌شود
+  async card(q) {
+    const db = this.state.storage, guest = q.get('guest') || '', u = await db.get('p:' + guest);
+    if (!u || banned(u)) return new Response('denied', { status: 403 });
+    const cfg = (await this.cfg()).cards || {}, op = q.get('op');
+    // بار اول کارت‌هایی که قبلاً روی گوشی بوده منتقل می‌شود
+    u.cards = (u.cards ?? Math.min(100, Math.max(0, Math.floor(Number(q.get('have')) || 0)))) + (u.cardGift || 0);
+    u.cardGift = 0;
+    let ok = true;
+    if (op === 'buy') { ok = cfg.n > 0 && cfg.coins > 0; if (ok) u.cards += cfg.n; }
+    else if (op === 'use') {
+      const item = q.get('item') || '', need = cfg.items?.[item];
+      ok = !!need && u.cards >= need && !u.items?.includes(item);
+      if (ok) { u.cards -= need; u.items = [...(u.items || []), item]; }
+    }
+    await db.put('p:' + guest, u);
+    return Response.json({ ok, cards: u.cards });
+  }
   async find(code) {
     const guest = await this.state.storage.get('c:' + code), u = guest && await this.state.storage.get('p:' + guest);
     return u ? Response.json({ code, name: u.name, wins: u.all }) : new Response('none', { status: 404 });
@@ -637,6 +654,7 @@ export class Hub {
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
     if (url.pathname === '/friend') return this.friend(url.searchParams.get('guest') || '', url.searchParams.get('op'), url.searchParams.get('code') || '', Number(url.searchParams.get('fee')) || 0);
     if (url.pathname === '/contact') return this.contact(req);
+    if (url.pathname === '/card') return this.card(url.searchParams);
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news(url.searchParams.get('guest') || '');
     if (url.pathname === '/admin/post' && req.method === 'POST') return this.post(req);

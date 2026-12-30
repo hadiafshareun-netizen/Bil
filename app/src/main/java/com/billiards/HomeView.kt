@@ -118,7 +118,7 @@ class HomeView(ctx: Context, private val prefs: SharedPreferences, private val c
         rHub[0].set(w * 0.06f, top, w * 0.06f + d, top + d)
         rHub[1].set(w * 0.06f, top + d * 1.4f, w * 0.06f + d, top + d * 2.4f)
         rHub[2].set(w * 0.94f - d, top, w * 0.94f, top + d)
-        rHub[3].set(w * 0.94f - d, top + d * 2.35f, w * 0.94f, top + d * 3.35f)
+        rHub[3].set(w * 0.94f - d, top + d * 1.4f, w * 0.94f, top + d * 2.4f)
         zones.clear()
         for (i in 0..3) zones[hubKeys[i]] = rHub[i]
         val bw = rTop.width(); val bh = rTop.height()
