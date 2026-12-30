@@ -126,6 +126,8 @@ class StoreActivity : ComponentActivity() {
         }
         col.addView(other, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10) })
 
+        col.addView(Cards.bar(this, prefs) { build() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10) })
+
         val kindName = tabNames[tab]
         if (kindName == "سکه") { coinPacks(prefs); addBack(); return }
         val kind = if (kindName == "میزها") "tab" else "cue"
@@ -236,6 +238,12 @@ class StoreActivity : ComponentActivity() {
             } else preview(item, kind)
         }
         card.addView(b, LinearLayout.LayoutParams(-1, -2))
+        val need = Cards.cost(prefs, item.id)
+        if (!owned && need > 0) {
+            val cb = Glass.button(this, "🃏 $need کارت", Glass.BTN_BLUE, 13f)
+            cb.setOnClickListener { Cards.buy(this, prefs, item.id) { build() } }
+            card.addView(cb, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(6) })
+        }
         val open = View.OnClickListener { preview(item, kind) }
         top.setOnClickListener(open)
         iv.setOnClickListener(open)

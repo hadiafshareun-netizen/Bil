@@ -142,7 +142,16 @@ object Duel {
         }, { stopLink("اتصال برقرار نشد؛ اینترنت و VPN را بررسی کنید") })
     }
 
+    /** بازی با دوست فقط با ورود جیمیل؛ یک بار ورود کافی است */
+    private fun signedIn(a: Activity): Boolean {
+        val p = a.getSharedPreferences("b", Context.MODE_PRIVATE)
+        if (!Account.ENABLED || p.getString("gid", "").orEmpty().isEmpty() || p.contains("session")) return true
+        Account.signIn(a, p) { msg -> toast(a, msg) }
+        return false
+    }
+
     fun invite(a: Activity, code: String, name: String) {
+        if (!signedIn(a)) return
         val p = a.getSharedPreferences("b", Context.MODE_PRIVATE)
         val fees = (p.getString("fees", null) ?: "250,500,1000").split(",").mapNotNull { it.toIntOrNull() }
         val list = LinearLayout(a)
@@ -212,8 +221,9 @@ object Duel {
             else if (incoming == null) {
                 val fee = inc.optInt("fee")
                 incoming = Pop.show(a, "🎱 درخواست بازی", msg = "${inc.optString("name")} می‌خواهد با شما بازی کند\nورودی: $fee سکه", buttons = listOf(
-                    Triple("✅ قبول", Pop.GREEN, {
+                    Triple("✅ قبول", Pop.GREEN, q@{
                         incoming = null
+                        if (!signedIn(a)) { call(a, "op=no") { }; return@q }
                         val wallet = Profile.wallet(a.getSharedPreferences("b", Context.MODE_PRIVATE))
                         if (wallet < fee) { toast(a, "سکه کافی نیست"); call(a, "op=no") { } }
                         else call(a, "op=yes") { r -> if (r?.optString("note") == "ok") start(a, fee, r?.optString("room").orEmpty()) else toast(a, "درخواست منقضی شده است") }
