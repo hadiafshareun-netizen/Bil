@@ -353,7 +353,7 @@ class GameActivity : Activity() {
         line.addView(send)
         box.addView(line)
         val d = Pop.show(this, "💬 گفتگو", box, buttons = listOf(
-            Triple(if (v.hideOpp) "نمایش پیام حریف" else "بی‌صدا کردن حریف", Glass.BTN_BLUE, { v.hideOpp = !v.hideOpp })), x = true)
+            Triple(if (v.hideOpp) "نمایش پیام حریف" else "بی‌صدا کردن حریف", intArrayOf(0xEE60A5FA.toInt(), 0xEE1D4ED8.toInt()), { v.hideOpp = !v.hideOpp })), x = true)
         d.setOnDismissListener { chatLog = null; Ui.fullscreen(this) }
         chatLog = log
         log.text = history.joinToString("\n")
