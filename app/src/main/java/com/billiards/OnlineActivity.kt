@@ -78,8 +78,6 @@ class OnlineActivity : Activity() {
             add(b)
         }
         code.setText(intent.getStringExtra("room") ?: "")
-        val duel = intent.getIntExtra("duelFee", 0)
-        if (duel > 0 && s == null) code.post { play(duel, code.text.toString()) }
     }
 
     private fun add(v: View) {

@@ -469,7 +469,12 @@ export class Hub {
     if (!me?.code || banned(me)) return new Response('denied', { status: 403 });
     const get = async c => { const g = await db.get('c:' + c); return g ? [g, await db.get('p:' + g)] : []; };
     let note = '';
-    if (op === 'invite' || op === 'poll' || op === 'yes' || op === 'no' || op === 'cancel') return this.duel(guest, me, op, code, fee, get);
+    const hour = Date.now() - 3600000, today = new Date().toISOString().slice(0, 10);
+    const fresh = () => { me.req = (me.req || []).filter(c => me.reqAt?.[c] > hour); };
+    fresh();
+    let ask = null;
+    if (op === 'poll' && me.req.length) { const [, who] = await get(me.req[0]); if (who) ask = { code: me.req[0], name: who.name }; }
+    if (op === 'invite' || op === 'poll' || op === 'yes' || op === 'no' || op === 'cancel') return this.duel(guest, me, op, code, fee, get, ask);
     if (op !== 'list') {
       const [id, u] = await get(code);
       if (!u || id === guest) return new Response('none', { status: 404 });
@@ -478,9 +483,11 @@ export class Hub {
       if (op === 'add') {
         if (me.fr?.includes(code)) note = 'already';
         else if (me.req?.includes(code)) { join(); note = 'friends'; }
-        else { if (!u.req?.includes(me.code)) { u.req = add(u.req, me.code); u.msg = me.name + ' برای شما درخواست دوستی فرستاد (بخش دوستان)'; } note = 'sent'; }
+        else if (me.asked?.[code] === today) note = 'daily';
+        else { u.req = add(u.req, me.code); u.reqAt = { ...u.reqAt, [me.code]: Date.now() }; me.asked = { ...me.asked, [code]: today }; note = 'sent'; }
       } else if (op === 'accept' && me.req?.includes(code)) join();
       else if (op === 'reject') me.req = del(me.req, code);
+      else if (op === 'remove') { me.fr = del(me.fr, code); u.fr = del(u.fr, me.code); }
       await db.put('p:' + id, u); await db.put('p:' + guest, me);
     }
     const names = async list => { const out = []; for (const c of list || []) { const [, u] = await get(c); if (u) out.push({ code: c, name: u.name }); } return out; };
@@ -493,7 +500,7 @@ export class Hub {
     return { hits: this.reqs?.n || 0, keys: all.size, kb: Math.round(bytes / 1024) };
   }
   // درخواست بازی بین دوستان: ۵ دقیقه اعتبار؛ بعد از هر رد، فاصله‌ی درخواست بعدی بیشتر می‌شود
-  async duel(guest, me, op, code, fee, get) {
+  async duel(guest, me, op, code, fee, get, ask) {
     const db = this.state.storage, now = Date.now();
     this.duels ||= new Map(); this.alive ||= new Map();
     for (const [k, d] of this.duels) if (d.end < now) this.duels.delete(k);
@@ -526,7 +533,7 @@ export class Hub {
       out = { state: d.state, name: d.to, fee: d.fee, room: d.room, left: left(d) };
       if (d.state !== 'wait') this.duels.delete(k);
     }
-    return Response.json({ in: mine?.state === 'wait' ? { name: mine.name, fee: mine.fee } : null, out });
+    return Response.json({ in: mine?.state === 'wait' ? { name: mine.name, fee: mine.fee } : null, out, req: ask });
   }
   async find(code) {
     const guest = await this.state.storage.get('c:' + code), u = guest && await this.state.storage.get('p:' + guest);

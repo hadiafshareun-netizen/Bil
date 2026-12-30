@@ -97,6 +97,7 @@ object Duel {
 
     fun pause(a: Activity) {
         if (host !== a) return
+        stopLink(null)
         main.removeCallbacks(tick)
         incoming?.dismiss(); incoming = null
         waiting?.dismiss(); waiting = null
@@ -110,8 +111,35 @@ object Duel {
         Online.call("/friend?guest=$guest&$query", null, null) { j, _ -> if (host === a && !a.isFinishing) done(j) }
     }
 
+    private var linking: Dialog? = null
+    private val giveUp = Runnable { stopLink("اتصال به دوستت برقرار نشد") }
+    private val seen = HashSet<String>()
+
+    private fun stopLink(msg: String?) {
+        val box = linking ?: return
+        linking = null
+        main.removeCallbacks(giveUp)
+        box.dismiss()
+        Online.leave()
+        val a = host ?: return
+        if (msg != null) toast(a, msg)
+    }
+
     private fun start(a: Activity, fee: Int, room: String) {
-        a.startActivity(Intent(a, OnlineActivity::class.java).putExtra("room", room).putExtra("duelFee", fee))
+        val p = a.getSharedPreferences("b", Context.MODE_PRIVATE)
+        val guest = p.getString("guest", null) ?: return
+        if (!Ui.canPlay(a, "online")) return
+        if (Profile.wallet(p) < fee) return toast(a, "سکه کافی نیست")
+        linking = Pop.show(a, "🎱 در حال شروع بازی", msg = "چند لحظه صبر کنید…", x = true) { stopLink(null) }
+        main.postDelayed(giveUp, 30_000)
+        Online.play(guest, "$fee-$room", { local ->
+            linking?.dismiss(); linking = null
+            main.removeCallbacks(giveUp)
+            p.edit().putInt("wallet", Profile.wallet(p) - fee).putInt("pendFee", fee).putInt("pendRisk", 0).apply()
+            Online.onBothShot = { Profile.clearPending(p) }
+            a.startActivity(Ui.gameIntent(a, 1, local, 2).putExtra("fee", fee).putExtra("cupRisk", 0).putExtra("friendly", true)
+                .putExtra("pro", true).putExtra("shotSec", 30).putExtra("matchSec", 0))
+        }, { stopLink("اتصال برقرار نشد؛ اینترنت و VPN را بررسی کنید") })
     }
 
     fun invite(a: Activity, code: String, name: String) {
@@ -171,6 +199,13 @@ object Duel {
             } else if (pending) {
                 waiting?.dismiss(); waiting = null; pending = false
                 Pop.show(a, "⌛ پاسخی نرسید", msg = "دوستت در ۵ دقیقه جواب نداد", x = true)
+            }
+            val req = j.optJSONObject("req")
+            if (req != null && incoming == null && waiting == null && linking == null && seen.add(req.optString("code"))) {
+                val from = req.optString("code")
+                Pop.show(a, "👥 درخواست دوستی", msg = "${req.optString("name")} می‌خواهد با شما دوست شود", x = true, buttons = listOf(
+                    Triple("✅ قبول", Pop.GREEN, { call(a, "op=accept&code=$from") { toast(a, "به دوستان اضافه شد") } }),
+                    Triple("رد", Pop.RED, { call(a, "op=reject&code=$from") { } })))
             }
             val inc = j.optJSONObject("in")
             if (inc == null) { incoming?.dismiss(); incoming = null }

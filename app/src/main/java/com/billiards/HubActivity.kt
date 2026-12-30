@@ -90,10 +90,9 @@ class HubActivity : Activity() {
     }
 
     private fun showFriends(j: JSONObject) {
-        val set = saved().toMutableSet()
+        val set = HashSet<String>()
         val f = j.getJSONArray("friends")
         for (i in 0 until f.length()) f.getJSONObject(i).let { o ->
-            set.removeAll { it.startsWith(o.getString("code") + "|") }
             set.add(o.getString("code") + "|" + o.getString("name"))
         }
         prefs.edit().putStringSet("friends", set).apply()
@@ -113,13 +112,41 @@ class HubActivity : Activity() {
     private fun friends() {
         list.removeAllViews()
         if (saved().isEmpty()) line("هنوز دوستی اضافه نکرده‌اید")
-        for (item in saved().sorted()) {
-            val code = item.substringBefore('|')
-            line("${item.substringAfter('|')}  •  کد $code")
-            val play = Glass.button(this, "بازی با این دوست", Glass.BTN_BLUE, 14f)
-            play.setOnClickListener { Duel.invite(this, code, item.substringAfter('|')) }
-            add(list, play)
+        for (item in saved().sortedBy { it.substringAfter('|') }) friendCard(item.substringBefore('|'), item.substringAfter('|'))
+    }
+
+    private fun friendCard(code: String, name: String) {
+        fun d(v: Int) = Ui.dp(this, v)
+        fun label(t: String, size: Float, color: Int) = TextView(this).apply { text = t; textSize = size; setTextColor(color) }
+        val card = LinearLayout(this)
+        card.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        card.gravity = Gravity.CENTER_VERTICAL
+        card.background = Glass.panel(this, 24)
+        card.setPadding(d(12), d(10), d(12), d(10))
+        val face = label(name.take(1), 20f, -1)
+        face.gravity = Gravity.CENTER
+        face.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(0xFF4C6FFF.toInt()); setStroke(d(2), 0xAAFFFFFF.toInt())
         }
+        card.addView(face, LinearLayout.LayoutParams(d(46), d(46)))
+        val info = LinearLayout(this)
+        info.orientation = LinearLayout.VERTICAL
+        info.setPadding(d(10), 0, d(10), 0)
+        info.addView(label(name, 17f, -1))
+        info.addView(label("کد $code", 12f, 0xBBFFFFFF.toInt()))
+        card.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        val play = Glass.button(this, "🎱 بازی", Glass.BTN_BLUE, 14f)
+        play.setOnClickListener { Duel.invite(this, code, name) }
+        card.addView(play, LinearLayout.LayoutParams(d(84), -2))
+        val del = Glass.button(this, "🗑", Glass.BTN_RED, 14f)
+        del.setOnClickListener {
+            Pop.show(this, "حذف دوستی", msg = "$name از دوستان شما حذف شود؟", buttons = listOf(
+                Triple("حذف", Pop.RED, { friendCall("remove", code) { showFriends(it) } }),
+                Triple("انصراف", Pop.GREEN, { })))
+        }
+        card.addView(del, LinearLayout.LayoutParams(d(52), -2).apply { marginStart = d(6) })
+        add(list, card)
     }
 
     private fun add(parent: LinearLayout, v: View) {
@@ -241,17 +268,7 @@ class HubActivity : Activity() {
         val score = if (r == null) "" else "🏆 ${r.getInt("cups")}" + if (total) "\n${r.getInt("wins")} برد" else ""
         box.addView(cell(score, 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 76), -2))
         if (!total) box.addView(cell(if (prize > 0) "🎁 $prize\nسکه" else "", 14f, Gravity.CENTER), LinearLayout.LayoutParams(Ui.dp(this, 68), -2))
-        val code = r?.optString("code").orEmpty()
-        if (code.isNotEmpty() && r?.getBoolean("me") != true) {
-            val line = LinearLayout(this)
-            line.gravity = Gravity.CENTER_VERTICAL
-            line.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
-            val friend = saved().any { it.startsWith("$code|") }
-            val b = Glass.button(this, if (friend) "✓" else "➕👤", Glass.BTN_GREEN, 14f)
-            if (!friend) b.setOnClickListener { friendCall("add", code) }
-            line.addView(b, LinearLayout.LayoutParams(Ui.dp(this, 64), -2).apply { marginStart = Ui.dp(this@HubActivity, 6) })
-            add(list, line)
-        } else add(list, box)
+        add(list, box)
     }
 
     private fun friendCall(op: String, code: String = "", done: (JSONObject) -> Unit = {}) {
@@ -263,6 +280,7 @@ class HubActivity : Activity() {
                     "sent" -> toast("درخواست دوستی ارسال شد")
                     "friends" -> toast("به دوستان اضافه شد")
                     "already" -> toast("از قبل دوست شماست")
+                    "daily" -> toast("امروز به این بازیکن درخواست داده‌اید؛ فردا دوباره امتحان کنید")
                 }
                 done(j)
             }
