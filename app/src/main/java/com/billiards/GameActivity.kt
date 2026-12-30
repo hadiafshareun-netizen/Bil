@@ -103,9 +103,10 @@ class GameActivity : Activity() {
         var settled = false
         val cupRisk = intent.getIntExtra("cupRisk", 0)
         fun cupResult(won: Boolean, draw: Boolean) {
-            val change = if (won) cupRisk + Profile.cupWin(fee) else if (draw) cupRisk else 0
+            val friendly = intent.getBooleanExtra("friendly", false)
+            val change = if (friendly) 0 else if (won) cupRisk + Profile.cupWin(fee) else if (draw) cupRisk else 0
             prefs.edit().putInt("trophies", Profile.cups(prefs) + change).apply()
-            val text = if (won) "+${Profile.cupWin(fee)} جام" else if (draw) "جام بدون تغییر" else "-$cupRisk جام"
+            val text = if (friendly) "بازی دوستانه؛ بدون جام" else if (won) "+${Profile.cupWin(fee)} جام" else if (draw) "جام بدون تغییر" else "-$cupRisk جام"
             Toast.makeText(this, "🏆 $text", Toast.LENGTH_LONG).show()
         }
         v.onOver = { winner ->

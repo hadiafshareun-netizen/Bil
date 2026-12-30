@@ -80,7 +80,6 @@ class OnlineActivity : Activity() {
         code.setText(intent.getStringExtra("room") ?: "")
         val duel = intent.getIntExtra("duelFee", 0)
         if (duel > 0 && s == null) code.post { play(duel, code.text.toString()) }
-        add(code)
     }
 
     private fun add(v: View) {
@@ -107,11 +106,12 @@ class OnlineActivity : Activity() {
         Online.play(guest, room, { local ->
             matched = true
             // باخت از همین حالا کم می‌شود تا خروج وسط بازی فرار از کسر نباشد؛ با برد یا مساوی برمی‌گردد
-            val risk = Profile.cupLoss(Profile.cups(prefs), fee)
+            val friendly = code.isNotEmpty()
+            val risk = if (friendly) 0 else Profile.cupLoss(Profile.cups(prefs), fee)
             prefs.edit().putInt("wallet", Profile.wallet(prefs) - fee).putInt("trophies", Profile.cups(prefs) - risk)
                 .putInt("pendFee", fee).putInt("pendRisk", risk).apply()
             Online.onBothShot = { Profile.clearPending(prefs) }
-            startActivity(Ui.gameIntent(this, 1, local, 2).putExtra("fee", fee).putExtra("cupRisk", risk)
+            startActivity(Ui.gameIntent(this, 1, local, 2).putExtra("fee", fee).putExtra("cupRisk", risk).putExtra("friendly", friendly)
                 .putExtra("pro", true).putExtra("shotSec", 30).putExtra("matchSec", 0))
             finish()
         }, { hideSearch(); status.text = "اتصال برقرار نشد؛ اینترنت و VPN را بررسی کنید (یا حساب مسدود شده است)" })

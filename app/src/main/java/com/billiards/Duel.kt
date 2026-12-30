@@ -66,7 +66,26 @@ object Duel {
     private val tick = object : Runnable {
         override fun run() {
             poll()
-            main.postDelayed(this, 8_000)
+            main.postDelayed(this, if (waiting != null) 3_000 else 8_000)
+        }
+    }
+
+    private var endAt = 0L
+
+    /** شمارش معکوس هر ثانیه؛ با تمام شدن وقت، پنجره خودکار بسته می‌شود */
+    private val count = object : Runnable {
+        override fun run() {
+            val a = host ?: return
+            if (waiting == null) return
+            val left = ((endAt - android.os.SystemClock.elapsedRealtime() + 999) / 1000).toInt()
+            if (left > 0) {
+                waitText?.text = clock(left)
+                main.postDelayed(this, 1_000)
+            } else {
+                waiting?.dismiss(); waiting = null; pending = false
+                call(a, "op=cancel") { }
+                toast(a, "وقت تمام شد؛ دوستت جواب نداد")
+            }
         }
     }
 
@@ -125,11 +144,14 @@ object Duel {
         val t = TextView(a).apply { textSize = 30f; setTextColor(0xFFFFD54F.toInt()); gravity = Gravity.CENTER }
         waitText = t
         t.text = clock(left)
+        endAt = android.os.SystemClock.elapsedRealtime() + left * 1000L
         waiting = Pop.show(a, "⏳ در حال اتصال به $name", t, "منتظر تأیید دوستت هستیم…", listOf(Triple("لغو درخواست", Pop.RED, {
             pending = false
             waiting = null
             call(a, "op=cancel") { }
         })))
+        main.removeCallbacks(count)
+        main.post(count)
     }
 
     private fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
@@ -142,7 +164,7 @@ object Duel {
             if (out != null) {
                 val name = out.optString("name")
                 when (out.optString("state")) {
-                    "wait" -> if (waiting == null) { pending = true; showWait(a, name, out.optInt("left")) } else waitText?.text = clock(out.optInt("left"))
+                    "wait" -> if (waiting == null) { pending = true; showWait(a, name, out.optInt("left")) }
                     "yes" -> { waiting?.dismiss(); waiting = null; pending = false; start(a, out.optInt("fee"), out.optString("room")) }
                     "no" -> { waiting?.dismiss(); waiting = null; pending = false; Pop.show(a, "❌ درخواست رد شد", msg = "$name بازی شما را رد کرد و نخواست بازی کند", x = true) }
                 }

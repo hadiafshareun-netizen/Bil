@@ -443,6 +443,7 @@ export class Hub {
     // بازی کوتاه‌تر از ۲۰ ثانیه ثبت نمی‌شود (جلوگیری از ساختن برد)
     if (!(Date.now() - a.t >= 20000)) return;
     const win = claim === '1' ? a : b;
+    if (win.room.split('-')[1]) return; // بازی دوستانه: بدون جام و امتیاز
     await this.award(win.guest, (claim === '1' ? b : a).guest, Math.floor(Number(win.room.split('-')[0]) / 10), Math.floor(Number((win.guest === a.guest ? b : a).room.split('-')[0]) / 10));
     await this.win(win.guest, win.name || 'بازیکن', Math.floor(Number(win.room.split('-')[0]) / 10), Number(win.room.split('-')[0]));
   }
