@@ -57,6 +57,7 @@ object Online {
             if (gift != 0) p.edit().putInt("wallet", maxOf(0, Profile.wallet(p) + gift)).apply()
             j?.optJSONArray("items")?.let { a -> val e = p.edit(); for (i in 0 until a.length()) e.putBoolean("own_" + a.getString(i), true); e.apply() }
             j?.optJSONObject("store")?.let { p.edit().putString("store", it.toString()).apply() }
+            j?.optJSONObject("pay")?.let { o -> p.edit().putInt("cut", o.optInt("cut", 20)).putInt("robotPay", o.optInt("robot")).putInt("btPay", o.optInt("bt")).putInt("payCap", o.optInt("cap")).apply() }
             j?.optJSONArray("fees")?.let { a -> p.edit().putString("fees", (0 until a.length()).joinToString(",") { a.getInt(it).toString() }).apply() }
             if (j != null) p.edit().putString("gid", j.optString("gid")).putBoolean("talk", j.optInt("talk") == 1).apply()
             j?.optJSONObject("limits")?.let { p.edit().putString("limits", it.toString()).apply() }

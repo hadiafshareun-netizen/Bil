@@ -142,9 +142,40 @@ class EventsUi(private val a: Activity, private val list: LinearLayout) {
             line.append(Cards.prize(a, prizes.getInt(n), gifts?.optInt(n) ?: 0))
             c.addView(text("", 17f, gold, true).apply { text = line })
         }
+        if (o.optBoolean("join")) entry(c, o)
         c.addView(text("جام‌های شما در این رویداد: ${fa(o.getInt("have"))}", 15f))
-        c.addView(text("⏳ ${fa(left / 24)} روز و ${fa(left % 24)} ساعت مانده • جایزه خودکار واریز می‌شود", 12f, 0xDDFFFFFF.toInt()))
+        if (!o.optBoolean("wait")) c.addView(text("⏳ ${fa(left / 24)} روز و ${fa(left % 24)} ساعت مانده • جایزه خودکار واریز می‌شود", 12f, 0xDDFFFFFF.toInt()))
         rules(c, o)
+    }
+
+    private fun entry(c: android.widget.LinearLayout, o: JSONObject) {
+        val coins = o.optInt("costCoins"); val gold = o.optInt("costCards"); val min = o.optInt("min")
+        var info = "ورودی: " + if (coins == 0 && gold == 0) "رایگان" else "${fa(coins)} سکه و ${fa(gold)} کارت طلایی"
+        info += "\nثبت‌نام: ${fa(o.optInt("count"))}" + if (min > 0) " از ${fa(min)} نفر" else " نفر"
+        if (o.optInt("startIn") > 0) info += "\nشروع تا ${fa(o.getInt("startIn"))} ساعت دیگر"
+        c.addView(text(info, 15f))
+        val joined = o.optBoolean("joined")
+        if (!joined && o.optBoolean("closed")) return
+        val b = android.widget.Button(a)
+        b.text = if (joined) "✅ ثبت‌نام شده‌اید" else "ثبت‌نام"
+        b.isEnabled = !joined
+        b.setOnClickListener {
+            val p = a.getSharedPreferences("b", android.content.Context.MODE_PRIVATE)
+            val guest = p.getString("guest", null) ?: return@setOnClickListener
+            if (Profile.wallet(p) < coins) { android.widget.Toast.makeText(a, "سکه کافی نیست", android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
+            b.isEnabled = false
+            Cards.call(p, "op=sync") { _ ->
+                Online.call("/join?guest=$guest&id=${o.getString("id")}", null, null) { j, _ ->
+                    a.runOnUiThread {
+                        val ok = j?.optBoolean("ok") == true
+                        if (ok && j!!.optBoolean("fresh")) p.edit().putInt("wallet", Profile.wallet(p) - j.optInt("coins")).putInt("cards", j.optInt("cards")).apply()
+                        b.isEnabled = !ok
+                        b.text = if (ok) "✅ ثبت‌نام شده‌اید" else "انجام نشد (کارت کافی یا اینترنت)"
+                    }
+                }
+            }
+        }
+        c.addView(b)
     }
 
     private fun event(title: String, body: String, days: Int, from: Long, to: Long) {

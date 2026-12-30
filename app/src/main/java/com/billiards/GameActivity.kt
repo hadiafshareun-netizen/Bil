@@ -116,10 +116,18 @@ class GameActivity : Activity() {
             val before = Profile.wallet(prefs)
             Profile.addResult(prefs, winner == local, winner == -1)
             if (fee > 0) {
-                val pay = if (settled) 0 else if (winner == local) fee * 9 / 5 else if (winner == -1) fee else 0
+                val pay = if (settled) 0 else if (winner == local) fee * (200 - prefs.getInt("cut", 20)) / 100 else if (winner == -1) fee else 0
                 if (!settled) cupResult(winner == local, winner == -1)
                 settled = true
                 prefs.edit().putInt("wallet", before + pay).apply()
+            } else if (winner == local && !intent.getBooleanExtra("friendly", false) && (mode == 0 || BtLink.remote == null)) {
+                val pay = prefs.getInt(if (mode == 0) "robotPay" else "btPay", 0)
+                val day = (System.currentTimeMillis() / 86400000L).toString()
+                val n = if (prefs.getString("payDay", "") == day) prefs.getInt("payN", 0) else 0
+                if (pay > 0 && n < prefs.getInt("payCap", 0)) {
+                    prefs.edit().putInt("wallet", before + pay).putString("payDay", day).putInt("payN", n + 1).apply()
+                    Toast.makeText(this, "پاداش برد: $pay سکه", Toast.LENGTH_LONG).show()
+                }
             }
         }
         setContentView(v)
@@ -131,7 +139,7 @@ class GameActivity : Activity() {
                     Toast.makeText(this, "بازی شروع نشده بود؛ سکه و جامی حساب نشد", Toast.LENGTH_LONG).show()
                 } else if (fee > 0 && !settled && Online.opponentLeft) {
                     settled = true
-                    prefs.edit().putInt("wallet", Profile.wallet(prefs) + fee * 9 / 5).apply()
+                    prefs.edit().putInt("wallet", Profile.wallet(prefs) + fee * (200 - prefs.getInt("cut", 20)) / 100).apply()
                     cupResult(true, false)
                 }
                 Toast.makeText(this, "اتصال قطع شد", Toast.LENGTH_SHORT).show()
