@@ -8,7 +8,7 @@ export default {
       + '<p>برای بازی آنلاین این اطلاعات روی سرور ذخیره می‌شود: شناسه‌ی تصادفی دستگاه، نام نمایشی، سکه، سطح، جام، بردها، خریدها و در صورت ورود با جیمیل، نشانی ایمیل.</p>'
       + '<p>پرداخت‌ها از طریق کافه‌بازار انجام می‌شود و اطلاعات کارت بانکی به ما نمی‌رسد.</p><p>دوربین فقط برای خواندن کد QR و دسترسی بلوتوث و مکان (در اندرویدهای قدیمی) فقط برای اتصال دو گوشی است.</p>'
       + '<p>این اطلاعات برای تبلیغات فروخته نمی‌شود. برای پرسش یا درخواست درباره‌ی اطلاعات خود، از راه پشتیبانی درج‌شده در صفحه‌ی بازی در بازار تماس بگیرید.</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
-    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend'].includes(p);
+    const ok = p === '/play' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend', '/contact'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -227,7 +227,7 @@ export class Hub {
     const pc = a => code.get(a?.guest)?.code || '';
     const invites = accts.filter(a => a.used).sort((a, b) => b.usedAt - a.usedAt).map(a => ({ who: who(a), by: who(owner.get(a.used)), whoCode: pc(a), byCode: pc(owner.get(a.used)), t: a.usedAt }));
     const mail = new Map([...(await db.list({ prefix: 'g:' })).values()].map(a => ['p:' + a.guest, a.email]));
-    return Response.json({ usage: await this.usage(),  invites, buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
+    return Response.json({ usage: await this.usage(), inbox: (await db.get('inbox')) || [],  invites, buys, online: on.size, rooms, days, news: (await db.get('news')) || { news: [], week: '', month: '' }, cfg: await this.cfg(), log: (await db.get('log')) || [],
       players: all.filter(([, u]) => u.code).map(([id, u]) => ({ items: u.items || [], played: !!u.played, cups: u.cups || 0, gm: mail.has(id), email: mail.get(id) || '', name: u.name || '', code: u.code, wins: u.all, week: u.week?.k === weekKey(Date.now()) ? u.week.n : 0, month: u.month?.k === monthKey(Date.now()) ? u.month.n : 0, coins: u.coins ?? null, level: u.level || 0, take: u.take || 0, ban: banned(u), until: u.until || 0, gift: u.gift || 0, note: u.note || '', seen: u.seen || 0, born: u.born || 0, flag: !!u.flag, on: on.has(id.slice(2)) })) });
   }
   async act(req) {
@@ -307,6 +307,16 @@ export class Hub {
         if (old) Object.assign(old, item); else if (list.length < 30) list.push(item);
       }
       await db.put('cfg', c);
+    } else if (action === 'links') {
+      const c = await this.cfg();
+      c.links = {};
+      for (const k of ['telegram', 'instagram', 'youtube', 'whatsapp', 'eitaa', 'rubika', 'bale', 'soroush', 'site']) {
+        const v = String(value?.[k] || '').trim().slice(0, 200);
+        if (v) c.links[k] = v.startsWith('https://') ? v : 'https://' + v.replace(/^http:\/\//, '');
+      }
+      await db.put('cfg', c);
+    } else if (action === 'delmsg') {
+      await db.put('inbox', ((await db.get('inbox')) || []).filter(m => m.id !== value));
     } else if (action === 'chatset') {
       const c = await this.cfg(), list = v => String(v || '').split('\n').map(x => x.replace(/[|]/g, ' ').trim().slice(0, 30)).filter(Boolean).slice(0, 30);
       c.chatSet = { emojis: list(value?.emojis), quick: list(value?.quick) };
@@ -535,6 +545,22 @@ export class Hub {
     }
     return Response.json({ in: mine?.state === 'wait' ? { name: mine.name, fee: mine.fee } : null, out, req: ask });
   }
+  async contact(req) {
+    const db = this.state.storage;
+    if (req.method !== 'POST') return Response.json({ links: (await this.cfg()).links || {} });
+    const body = await req.json().catch(() => ({}));
+    const [sub, secret] = String(body.session || '').split('.'), a = await db.get('g:' + sub);
+    if (!a || !secret || a.secret !== secret) return new Response('login', { status: 401 });
+    const text = String(body.text || '').trim().slice(0, 500), today = new Date().toISOString().slice(0, 10);
+    if (!text) return new Response('empty', { status: 400 });
+    if (a.msgDay === today) return new Response('daily', { status: 429 });
+    a.msgDay = today;
+    await db.put('g:' + sub, a);
+    const p = await db.get('p:' + a.guest), inbox = (await db.get('inbox')) || [];
+    inbox.unshift({ id: crypto.randomUUID(), t: Date.now(), email: a.email, code: p?.code || '', name: p?.name || '', text });
+    await db.put('inbox', inbox.slice(0, 200));
+    return Response.json({ ok: true });
+  }
   async find(code) {
     const guest = await this.state.storage.get('c:' + code), u = guest && await this.state.storage.get('p:' + guest);
     return u ? Response.json({ code, name: u.name, wins: u.all }) : new Response('none', { status: 404 });
@@ -578,6 +604,7 @@ export class Hub {
     if (url.pathname === '/online') return this.beat(url.searchParams.get('guest') || '', url.searchParams.get('name') || '', url.searchParams.get('coins'), url.searchParams.get('level'), url.searchParams.get('cups'));
     if (url.pathname === '/me') return this.me(url.searchParams.get('guest') || '', url.searchParams.get('name'));
     if (url.pathname === '/friend') return this.friend(url.searchParams.get('guest') || '', url.searchParams.get('op'), url.searchParams.get('code') || '', Number(url.searchParams.get('fee')) || 0);
+    if (url.pathname === '/contact') return this.contact(req);
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news(url.searchParams.get('guest') || '');
     if (url.pathname === '/admin/post' && req.method === 'POST') return this.post(req);

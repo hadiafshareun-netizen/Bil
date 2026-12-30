@@ -26,6 +26,9 @@ class SettingsActivity : Activity() {
         scroll.addView(col)
 
         col.addView(Ui.headerBlock(this, "تنظیمات", "gear"))
+        val contact = Glass.button(this, "📨 ارتباط با ما", Glass.BTN_BLUE, 16f)
+        contact.setOnClickListener { Contact.open(this) }
+        col.addView(contact)
 
         fun card(title: String): LinearLayout {
             val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL
