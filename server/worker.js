@@ -654,7 +654,7 @@ export class Hub {
   online(guest) {
     const now = Date.now();
     if (/^[0-9a-f-]{36}$/.test(guest)) this.seen.set(guest, now);
-    for (const [g, t] of this.seen) if (now - t > 400000) this.seen.delete(g);
+    for (const [g, t] of this.seen) if (now - t > 700000) this.seen.delete(g);
     const all = new Set(this.seen.keys());
     for (const s of this.state.getWebSockets()) if (s.readyState === 1) all.add(s.deserializeAttachment().guest);
     return Response.json({ count: all.size });

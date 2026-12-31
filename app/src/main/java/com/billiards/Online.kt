@@ -34,6 +34,19 @@ object Online {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) = lost(webSocket)
         })
 
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, org.json.JSONObject>>()
+    fun forget() = cache.clear()
+
+    /** لیگ و اخبار تا ۱۰ دقیقه از حافظه‌ی گوشی خوانده می‌شوند */
+    fun cached(path: String, cb: (org.json.JSONObject?) -> Unit) {
+        val old = cache[path]
+        if (old != null && android.os.SystemClock.elapsedRealtime() - old.first < 600_000L) { cb(old.second); return }
+        call(path, null, null) { j, _ ->
+            if (j != null) { val now = android.os.SystemClock.elapsedRealtime(); j.put("at", now); cache[path] = now to j }
+            cb(j)
+        }
+    }
+
     fun call(path: String, token: String?, body: JSONObject?, cb: (JSONObject?, Int) -> Unit) {
         val b = Request.Builder().url("https://$HOST$path")
         if (token != null) b.header("Authorization", "Bearer $token")

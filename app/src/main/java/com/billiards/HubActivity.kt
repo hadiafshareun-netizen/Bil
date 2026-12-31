@@ -184,15 +184,15 @@ class HubActivity : Activity() {
         val id = ++request
         list.removeAllViews()
         line("در حال دریافت…")
-        Online.call(path, null, null) { j, _ ->
-            if (isDestroyed || id != request) return@call
+        Online.cached(path) { j ->
+            if (isDestroyed || id != request) return@cached
             list.removeAllViews()
             if (j == null) line("دریافت نشد؛ اینترنت و VPN را بررسی کنید") else show(j)
         }
     }
 
     private fun board() {
-        load("/board?guest=${prefs.getString("guest", "")}") { j -> show(j, android.os.SystemClock.elapsedRealtime()) }
+        load("/board?guest=${prefs.getString("guest", "")}") { j -> show(j, j.optLong("at")) }
     }
 
     /** زبانه‌ی «کلی» به‌علاوه‌ی یک زبانه برای هر رویداد */

@@ -171,6 +171,7 @@ class EventsUi(private val a: Activity, private val list: LinearLayout) {
                         if (ok && j!!.optBoolean("fresh")) Flow.add(p, "event", j.optInt("coins"))
                         if (ok && j!!.optBoolean("fresh")) p.edit().putInt("wallet", Profile.wallet(p) - j.optInt("coins")).putInt("cards", j.optInt("cards")).apply()
                         b.isEnabled = !ok
+                        if (ok) Online.forget()
                         b.text = if (ok) "✅ ثبت‌نام شده‌اید" else "انجام نشد (کارت کافی یا اینترنت)"
                     }
                 }

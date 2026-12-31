@@ -71,9 +71,20 @@ class MainActivity : Activity() {
     }
 
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private companion object { var lastBeat = 0L; var lastCount: Int? = null }
+
     private val beat = object : Runnable {
         override fun run() {
+            val wait = lastBeat + 600_000L - android.os.SystemClock.elapsedRealtime()
+            if (lastBeat != 0L && wait > 0) {
+                if (::home.isInitialized) home.onlineCount = lastCount
+                ticker.postDelayed(this, wait)
+                return
+            }
+            lastBeat = android.os.SystemClock.elapsedRealtime()
             Online.presence(getSharedPreferences("b", MODE_PRIVATE)) {
+                lastCount = it
+                if (it == null) lastBeat = 0L
                 if (::home.isInitialized) home.onlineCount = it
                 val prefs = getSharedPreferences("b", MODE_PRIVATE)
                 val pm = prefs.getString("pm", null)
@@ -82,7 +93,7 @@ class MainActivity : Activity() {
                     Pop.show(this@MainActivity, "📢 پیام مدیر", msg = pm, x = true) { pmOpen = false; prefs.edit().remove("pm").apply() }
                 }
             }
-            ticker.postDelayed(this, 180_000)
+            ticker.postDelayed(this, 600_000)
         }
     }
 
@@ -98,8 +109,8 @@ class MainActivity : Activity() {
         if (::home.isInitialized) home.cups = Profile.cups(getSharedPreferences("b", MODE_PRIVATE))
         ticker.removeCallbacks(beat)
         ticker.post(beat)
-        Online.call("/news", null, null) { j, _ ->
-            val newest = j?.optJSONArray("news")?.optJSONObject(0)?.optLong("t") ?: return@call
+        Online.cached("/news") { j ->
+            val newest = j?.optJSONArray("news")?.optJSONObject(0)?.optLong("t") ?: return@cached
             if (::home.isInitialized) home.unread = newest > getSharedPreferences("b", MODE_PRIVATE).getLong("newsSeen", 0)
         }
         if (::home.isInitialized) home.invalidate()
