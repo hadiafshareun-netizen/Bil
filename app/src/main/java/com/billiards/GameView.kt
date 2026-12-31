@@ -121,6 +121,7 @@ class GameView(
     var micMuted = false
     var deaf = false
     var voiceSec = 10
+    var recAt = 0L
     var peerMuted = false
     @Volatile var recording = false
     var onTalk: ((Boolean) -> Unit)? = null
@@ -1253,12 +1254,21 @@ class GameView(
         talkRect.set(fsL, fsB + u * 0.15f, fsR, fsB + u * 1.55f)
         val col = if (peerMuted) 0x55B0BEC5 else if (recording) 0xFFFF5252.toInt() else 0xFF69F0AE.toInt()
         panel(c, talkRect.left, talkRect.top, talkRect.right, talkRect.bottom, u * 0.35f, col)
-        fitText(c, if (peerMuted) "🎤 ویس بسته است" else if (recording) "⏺ رها کن تا برود" else "🎤 نگه دار و بگو",
+        // شمارش معکوس؛ در پایان زمان، ویس خودش فرستاده می‌شود
+        val leftMs = (voiceSec * 1000L - (android.os.SystemClock.elapsedRealtime() - recAt)).coerceAtLeast(0L)
+        val left = String.format(java.util.Locale("fa"), "%d", (leftMs + 999) / 1000)
+        if (recording) {
+            p.reset(); p.color = Color.WHITE
+            val half = (talkRect.width() - u * 0.5f) / 2 * leftMs / (voiceSec * 1000f)
+            c.drawRect(cx - half, talkRect.bottom - u * 0.2f, cx + half, talkRect.bottom - u * 0.1f, p)
+            postInvalidateDelayed(100)
+        }
+        fitText(c, if (peerMuted) "🎤 ویس بسته است" else if (recording) "⏺ $left ثانیه" else "🎤 نگه دار و بگو",
             cx, talkRect.centerY(), wd, u * 0.4f, if (peerMuted) 0x77FFFFFF else Color.WHITE)
         muteRect.set(fsL, talkRect.bottom + u * 0.12f, fsR, talkRect.bottom + u * 0.92f)
         panel(c, muteRect.left, muteRect.top, muteRect.right, muteRect.bottom, u * 0.25f, if (deaf) 0xFFFF5252.toInt() else 0xFF40C4FF.toInt())
         fitText(c, if (deaf) "🔇 بی‌صدا: روشن" else "🔊 بی‌صدا: خاموش", cx, muteRect.centerY(), wd, u * 0.3f, Color.WHITE)
-        val tips = if (peerMuted) listOf("طرف مقابل نمی‌خواهد", "ویس دریافت کند") else listOf("نگه دار، حرف بزن، رها کن", "هر ویس تا $voiceSec ثانیه", "بی‌صدا: ویس نمی‌گیری")
+        val tips = if (peerMuted) listOf("طرف مقابل نمی‌خواهد", "ویس دریافت کند") else listOf("نگه دار و حرف بزن", "رها کن یا ${voiceSec} ثانیه صبر کن", "بی‌صدا: ویس نمی‌گیری")
         for ((i, t) in tips.withIndex()) fitText(c, t, cx, muteRect.bottom + u * (0.3f + i * 0.33f), fsR - fsL, u * 0.24f, 0xDDFFFFFF.toInt())
     }
 

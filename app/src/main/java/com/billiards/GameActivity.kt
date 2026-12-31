@@ -192,9 +192,17 @@ class GameActivity : Activity() {
             return
         }
         if (!calledThisGame) { calledThisGame = true; Talk.add(store, "callsUsed") }
+        view?.recAt = android.os.SystemClock.elapsedRealtime()
         view?.recording = true
         view?.voiceSec = r.sec
-        voice?.record(r.sec) { runOnUiThread { view?.recording = false } }
+        voice?.record(r.sec) {
+            runOnUiThread {
+                val v = view ?: return@runOnUiThread
+                v.recording = false
+                if (android.os.SystemClock.elapsedRealtime() - v.recAt >= r.sec * 1000L - 300) say("زمان تمام شد؛ ویس فرستاده شد")
+                v.invalidate()
+            }
+        }
     }
 
 
