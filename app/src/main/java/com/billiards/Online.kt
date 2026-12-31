@@ -90,41 +90,141 @@ object Online {
         }
     }
 
+    /** بازی به‌خاطر قطع اینترنت (خودمان یا حریف) متوقف است */
+    var paused = false
+        private set
+    var onLink: ((String) -> Unit)? = null
+    private var reliable = false
+    private var offline = false
+    private var ended = false
+    private var got = 0
+    private val sent = ArrayList<String>()
+    private var result: String? = null
+    private var retry: Runnable? = null
+    private var giveUp: Runnable? = null
+    private val critical = listOf("SHOT|", "STATE|", "CFG|", "CALL|")
+
     fun play(guest: String, room: String, matched: (Int) -> Unit, failed: () -> Unit) {
         leave()
         opponentLeft = false
         myShot = false
         oppShot = false
-        val req = Request.Builder().url("https://$HOST/play?room=$room&guest=$guest").build()
+        reliable = false; offline = false; paused = false; ended = false
+        got = 0; sent.clear(); result = null
+        val url = "https://$HOST/play?room=$room&guest=$guest&v=2"
         var started = false
-        ws = http.newWebSocket(req, object : WebSocketListener() {
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                main.post {
-                    if (ws !== webSocket) return@post
-                    if (!started && text.startsWith("MATCHED|")) {
-                        started = true
-                        BtLink.remote = { line -> webSocket.send(line); if (line.startsWith("SHOT|")) shot(true) }
-                        matched(if (text.endsWith("0")) 0 else 1)
-                    } else {
-                        if (text.startsWith("SHOT|")) shot(false)
-                        BtLink.receive(text)
+        var attempt = 0
+
+        fun stopTimers() {
+            retry?.let { main.removeCallbacks(it) }
+            giveUp?.let { main.removeCallbacks(it) }
+            retry = null
+            giveUp = null
+        }
+        fun finish() {
+            stopTimers()
+            ended = true
+            ws = null
+            paused = false
+            if (started) BtLink.onClosed?.invoke() else failed()
+        }
+
+        fun open(address: String) {
+            ws = http.newWebSocket(Request.Builder().url(address).build(), object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    main.post {
+                        if (ws !== webSocket) return@post
+                        when {
+                            !started && text.startsWith("MATCHED|") -> {
+                                started = true
+                                val p = text.split("|")
+                                reliable = p.getOrNull(2) == "R"
+                                BtLink.remote = { line -> main.post { transmit(line) } }
+                                matched(if (p[1] == "0") 0 else 1)
+                            }
+                            text == "RESUMED" -> {
+                                offline = false; paused = false; attempt = 0
+                                stopTimers()
+                                sync()
+                                onLink?.invoke("اتصال دوباره برقرار شد")
+                            }
+                            text == "PEER|0" -> { paused = true; onLink?.invoke("اینترنت حریف قطع شد؛ تا ۳۰ ثانیه منتظر می‌مانیم") }
+                            text == "PEER|1" -> { paused = false; sync(); onLink?.invoke("حریف برگشت") }
+                            text.startsWith("SYNC|") -> {
+                                // هر چه به حریف نرسیده دوباره فرستاده می‌شود
+                                val have = text.substring(5).toIntOrNull() ?: return@post
+                                for (i in have until sent.size) webSocket.send("SEQ|${i + 1}|${sent[i]}")
+                            }
+                            text.startsWith("SEQ|") -> {
+                                val p = text.split("|", limit = 3)
+                                val k = p.getOrNull(1)?.toIntOrNull() ?: return@post
+                                if (k == got + 1) { got = k; deliver(p.getOrElse(2) { "" }) }
+                                else if (k > got + 1) webSocket.send("SYNC|$got")
+                            }
+                            else -> deliver(text)
+                        }
                     }
                 }
-            }
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { if (code == 4000) main.post { if (ws === webSocket) opponentLeft = true }; end(webSocket) }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { end(webSocket) }
-            private fun end(s: WebSocket) {
-                main.post {
-                    if (ws !== s) return@post
-                    ws = null
-                    s.close(1000, null)
-                    if (started) BtLink.onClosed?.invoke() else failed()
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    main.post {
+                        if (code == 4000 && ws === webSocket) opponentLeft = true
+                        lost(webSocket, code, 0)
+                    }
+                    webSocket.close(1000, null)
                 }
-            }
-        })
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    val status = response?.code ?: 0
+                    main.post { lost(webSocket, 0, status) }
+                }
+
+                /** کد ۴۰۰۰ تا ۴۰۰۳ و ۱۰۰۸ و پاسخ ۴۰۳/۴۱۰ یعنی بازی تمام شده؛ بقیه قطعی اینترنت است */
+                private fun lost(s: WebSocket, code: Int, status: Int) {
+                    if (ws !== s) return
+                    ws = null
+                    s.cancel()
+                    if (!started || !reliable || ended || code in 4000..4003 || code == 1008 || status == 403 || status == 410) { finish(); return }
+                    if (!offline) {
+                        offline = true; paused = true
+                        onLink?.invoke("اینترنت قطع شد؛ در حال اتصال دوباره…")
+                        giveUp = Runnable { ws?.cancel(); finish() }.also { main.postDelayed(it, 35_000) }
+                    }
+                    // فاصله‌ی تلاش‌ها کم‌کم زیاد می‌شود تا درخواست اضافه ساخته نشود
+                    val wait = longArrayOf(1000, 2000, 4000, 6000)[minOf(attempt, 3)]
+                    attempt++
+                    retry = Runnable { if (ws == null && !ended) open("$url&resume=1") }.also { main.postDelayed(it, wait) }
+                }
+            })
+        }
+        cancelTimers = ::stopTimers
+        open(url)
+    }
+
+    private var cancelTimers: (() -> Unit)? = null
+
+    private fun deliver(text: String) {
+        if (text.startsWith("SHOT|")) shot(false)
+        BtLink.receive(text)
+    }
+
+    private fun sync() {
+        ws?.send("SYNC|$got")
+        result?.let { ws?.send(it) }
+    }
+
+    private fun transmit(line: String) {
+        if (line.startsWith("SHOT|")) shot(true)
+        if (line.startsWith("RESULT|")) result = line
+        if (reliable && critical.any { line.startsWith(it) }) {
+            sent.add(line)
+            ws?.send("SEQ|${sent.size}|$line")
+        } else ws?.send(line)
     }
 
     fun leave() {
+        cancelTimers?.invoke()
+        cancelTimers = null
+        ended = true
+        paused = false
         val s = ws
         ws = null
         BtLink.remote = null

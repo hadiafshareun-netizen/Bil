@@ -300,10 +300,10 @@ class GameView(
     }
 
     /** توپ سفید قابل جابجایی است: شروع بازی (پشت خط) یا بعد از خطا، تا وقتی به توپ ضربه نزده‌ای */
-    private fun canMoveCue(): Boolean = game.turn == local && !waiting && !game.shotActive && !game.over &&
+    private fun canMoveCue(): Boolean = game.turn == local && !waiting && !(mode == 1 && Online.paused) && !game.shotActive && !game.over &&
             robotShot == null && pend == null && (game.breakShot || freeMove)
 
-    private fun humanAim() = game.turn == local && !waiting && !game.shotActive && !game.over &&
+    private fun humanAim() = game.turn == local && !waiting && !(mode == 1 && Online.paused) && !game.shotActive && !game.over &&
             !game.inHand && robotShot == null && pend == null
 
     private fun burst(x: Float, y: Float, n: Int, col: Int, spd: Float, sz: Float) {
@@ -323,7 +323,8 @@ class GameView(
         last = now
         if (dt > 0.05f) dt = 0.05f
         tAnim += dt
-        game.tick(dt, waiting)
+        val frozen = mode == 1 && Online.paused
+        game.tick(dt, waiting || frozen)
         if (game.turn != local || game.shotActive || game.over) freeMove = false
         else if (game.inHand) freeMove = true
         updateTick(dt)
@@ -352,10 +353,10 @@ class GameView(
                 if (settle >= 0.35f) { acc = 0f; settle = 0f; finishShot() }
             }
         } else if (!game.over) {
-            if (game.matchMax > 0 && game.matchLeft <= 0f && (mode == 0 || local == 0) && !waiting) {
+            if (game.matchMax > 0 && game.matchLeft <= 0f && (mode == 0 || local == 0) && !waiting && !frozen) {
                 game.endByTime()
                 if (mode == 1) BtLink.send("STATE|" + game.serialize())
-            } else if (game.shotMax > 0f && game.shotLeft <= 0f && !waiting && game.turn == local && robotShot == null && pend == null) {
+            } else if (game.shotMax > 0f && game.shotLeft <= 0f && !waiting && !frozen && game.turn == local && robotShot == null && pend == null) {
                 game.timeoutFoul()
                 if (mode == 1) BtLink.send("STATE|" + game.serialize())
             } else if (mode == 0 && game.turn == 1) {
@@ -663,7 +664,7 @@ class GameView(
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) fsDownIn = false
             return true
         }
-        val can = !game.shotActive && !waiting && game.turn == local && robotShot == null && pend == null
+        val can = !game.shotActive && !waiting && !(mode == 1 && Online.paused) && game.turn == local && robotShot == null && pend == null
         if (!can) return true
         val tx = (e.x - ox) / scale
         val ty = (e.y - oy) / scale
@@ -1288,6 +1289,7 @@ class GameView(
         else if (!game.over && !game.shotActive) {
             val who = names[game.turn]
             t = when {
+                mode == 1 && Online.paused -> "در حال اتصال دوباره…"
                 waiting -> "در انتظار حریف…"
                 mode == 0 && game.turn == 1 -> "ربات فکر می‌کند…"
                 needsCall() && game.calledPocket == -1 -> "جیب توپ ۸ را انتخاب کن"

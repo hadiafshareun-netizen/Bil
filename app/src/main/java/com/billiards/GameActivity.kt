@@ -141,6 +141,7 @@ class GameActivity : Activity() {
                 Toast.makeText(this, "اتصال قطع شد", Toast.LENGTH_SHORT).show()
                 finish()
             }
+            Online.onLink = { t -> say(t) }
             BtLink.setListener { line -> v.onMessage(line) }
             BtLink.send("NAME|$my|${if (myAvatar < 0) 0 else myAvatar}|${v.cueStyle.id}")
             BtLink.send("LV|$myLevel")
@@ -399,6 +400,7 @@ class GameActivity : Activity() {
         super.onDestroy()
         pumpHandler.removeCallbacks(pump)
         if (mode == 1) {
+            Online.onLink = null
             BtLink.close()
             if (!Online.bothShot) Profile.refundPending(getSharedPreferences("b", MODE_PRIVATE))
         }

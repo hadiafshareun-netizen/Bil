@@ -25,7 +25,7 @@ export function clean(text, extra = []) {
   return text.replace(/(?<![\p{L}\p{M}\p{N}])\p{L}(?:[^\p{L}\p{N}]+\p{L}(?![\p{L}\p{M}\p{N}])){2,}/gu, m => bad(m.replace(/[^\p{L}]/gu, '')) ? '***' : m)
     .replace(/[\p{L}\p{M}\p{N}\u200c]+/gu, m => bad(m) ? '***' : m);
 }
-const TYPES = new Set(['LV','PIC','NAME','CFG','AIM','AIMS','AIMOFF','PLACE','CHAT','MSG','VOICE','CALL','SHOT','STATE']);
+const TYPES = new Set(['LV','PIC','NAME','CFG','AIM','AIMS','AIMOFF','PLACE','CHAT','MSG','VOICE','CALL','SHOT','STATE','SEQ','SYNC']);
 const fa = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', timeZone: 'Asia/Tehran' });
 const day = t => Math.floor((t + 126e5) / 864e5);        // روز به وقت تهران
 const weekKey = t => Math.floor((day(t) - 2) / 7);      // هفته از شنبه
@@ -42,7 +42,7 @@ const isItem = s => /^(tbl|cue)[1-9]\d{0,2}$/.test(s);
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 export class Hub {
-  constructor(state, env) { this.env = env; this.state = state; this.hits = new Map(); this.seen = new Map(); this.rate = new WeakMap(); }
+  constructor(state, env) { this.env = env; this.state = state; this.hits = new Map(); this.seen = new Map(); this.rate = new WeakMap(); this.lost = new Map(); }
   limit(ip, now) {
     if (this.hits.size > 5000) this.hits.clear();
     const list = (this.hits.get(ip) || []).filter(t => now - t < 60000);
@@ -82,7 +82,7 @@ export class Hub {
   async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], limits: { online: -1, robot: -1, bt: -1 }, fees: [250, 500, 1000], pay: { cut: 20, fcut: 20, robot: 0, bt: 0, cap: 10 }, prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { ...TALK, ...c.talk }; return c; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
-    d[field]++; await this.state.storage.put(k, d);
+    d[field] = (d[field] || 0) + 1; await this.state.storage.put(k, d);
   }
   // پایان رویداد رقابتی: سه نفر اول خودکار جایزه می‌گیرند
   async refund(r) { for (const g of r.joined || []) if (r.costCoins || r.costCards) await this.claim(g, '↩️ بازگشت ورودی ' + r.title, r.costCoins, r.costCards); }
@@ -237,7 +237,7 @@ export class Hub {
     await this.online('').json();
     await this.snapshot(true);
     const socks = this.state.getWebSockets().map(s => s.deserializeAttachment()), on = new Set([...this.seen.keys(), ...socks.map(a => a.guest)]);
-    const rooms = {}; for (const a of socks) { if (a.bell) continue; const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
+    const rooms = {}; for (const a of socks) { if (a.bell || a.dead) continue; const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
     const st = await db.list({ prefix: 'st:' }), days = Array.from({ length: 365 }, (_, i) => st.get('st:' + (day(Date.now()) - 364 + i)) || { games: 0, active: 0, born: 0 });
     const sales = [...(await db.list({ prefix: 'iap:' })).values()].sort((a, b) => b.t - a.t);
     const code = new Map(all.map(([id, u]) => [id.slice(2), u])), cfg = await this.cfg();
@@ -703,21 +703,27 @@ export class Hub {
       return new Response('Bad request', { status: 400 });
     if ((await this.cfg()).maint) return new Response('maintenance', { status: 503 });
     if (banned(await this.state.storage.get('p:' + guest))) return new Response('banned', { status: 403 });
+    const v2 = url.searchParams.get('v') === '2';
+    if (url.searchParams.get('resume') === '1') return this.resume(guest, room);
     // هر بازیکن فقط یک اتصال دارد
-    for (const w of this.state.getWebSockets()) if (!w.deserializeAttachment().bell && w.deserializeAttachment().guest === guest) w.close(4001, 'replaced');
+    const held = this.lost.get(guest);
+    if (held) { this.forget(guest); this.end(held.a); }
+    for (const w of this.state.getWebSockets()) { const x = w.deserializeAttachment(); if (!x.bell && !x.dead && x.guest === guest) { w.serializeAttachment({ ...x, dead: true }); this.end(x); w.close(4001, 'replaced'); } }
     const [client, ws] = Object.values(new WebSocketPair());
     const other = this.state.getWebSockets().find(w => {
       const a = w.deserializeAttachment();
-      return w.readyState === 1 && !a.bell && !a.peer && a.room.split('-')[1] === room.split('-')[1] && a.guest !== guest;
+      return w.readyState === 1 && !a.bell && !a.dead && !a.opp && !a.peer && a.room.split('-')[1] === room.split('-')[1] && a.guest !== guest;
     });
-    const id = crypto.randomUUID(), a = { id, guest, room, peer: null, t: Date.now() };
+    const id = crypto.randomUUID(), a = { id, guest, room, peer: null, t: Date.now(), v2 };
     this.state.acceptWebSocket(ws, [id]);
     if (other) {
       const o = other.deserializeAttachment();
-      o.peer = id; a.peer = o.id; o.t = a.t; other.serializeAttachment(o);
+      o.peer = id; a.peer = o.id; o.t = a.t; o.opp = guest; a.opp = o.guest;
+      // اتصال دوباره فقط وقتی هر دو طرف نسخه‌ی جدید دارند
+      o.re = a.re = !!(o.v2 && v2); other.serializeAttachment(o);
     }
     ws.serializeAttachment(a);
-    if (other) { other.send('MATCHED|0'); ws.send('MATCHED|1'); }
+    if (other) { const re = a.re ? '|R' : ''; other.send('MATCHED|0' + re); ws.send('MATCHED|1' + re); }
     return new Response(null, { status: 101, webSocket: client });
   }
   // زنگ: اتصال بی‌کار؛ گوشی فقط وقتی خبری هست از سرور سؤال می‌کند
@@ -732,6 +738,33 @@ export class Hub {
     return new Response(null, { status: 101, webSocket: client });
   }
   ring(id) { for (const w of this.state.getWebSockets('b:' + id)) try { w.send('RING'); } catch {} }
+  // بازیکنی که اینترنتش قطع شده تا ۳۰ ثانیه جایش محفوظ است
+  socketOf(guest) { return this.state.getWebSockets().find(w => { const x = w.deserializeAttachment(); return !x.bell && !x.dead && x.guest === guest && w.readyState === 1; }); }
+  forget(guest) { clearTimeout(this.lost.get(guest)?.timer); this.lost.delete(guest); }
+  // پایان قطعی: حریف هم از بازی بیرون می‌آید
+  end(a) {
+    if (!a.opp) return;
+    this.forget(a.opp);
+    const o = this.socketOf(a.opp);
+    if (o && o.deserializeAttachment().opp === a.guest) try { o.close(4000, 'left'); } catch {}
+  }
+  async resume(guest, room) {
+    await this.stat('retry');
+    const old = this.socketOf(guest), a = this.lost.get(guest)?.a || old?.deserializeAttachment();
+    const other = a?.opp && this.socketOf(a.opp), mate = other?.deserializeAttachment();
+    if (!a?.re || a.room !== room || !((mate && mate.opp === guest) || this.lost.has(a.opp))) return new Response('gone', { status: 410 });
+    if (old) { old.serializeAttachment({ ...old.deserializeAttachment(), dead: true }); try { old.close(4001, 'replaced'); } catch {} }
+    this.forget(guest);
+    const [client, ws] = Object.values(new WebSocketPair());
+    const id = crypto.randomUUID(), next = { ...a, id, peer: null, dead: false };
+    this.state.acceptWebSocket(ws, [id]);
+    if (mate) { next.peer = mate.id; mate.peer = id; other.serializeAttachment(mate); }
+    ws.serializeAttachment(next);
+    ws.send('RESUMED');
+    if (mate) other.send('PEER|1'); else ws.send('PEER|0');
+    await this.stat('rejoin');
+    return new Response(null, { status: 101, webSocket: client });
+  }
   peer(ws) { const id = ws.deserializeAttachment().peer; return id ? this.state.getWebSockets(id)[0] : null; }
   webSocketMessage(ws, msg) {
     if (ws.deserializeAttachment().bell) return;
@@ -740,7 +773,7 @@ export class Hub {
     let r = this.rate.get(ws);
     if (!r || r.sec !== sec) this.rate.set(ws, r = { sec, n: 0 });
     // سیل پیام، پیام بزرگ یا نوع ناشناخته: قطع اتصال
-    if (++r.n > 60 || typeof msg !== 'string' || msg.length > 8000 || /^(AIM|AIMS|SHOT|PLACE|STATE)\|.*(NaN|Infinity)/.test(msg) || !TYPES.has(msg.split('|', 1)[0]))
+    if (++r.n > 60 || typeof msg !== 'string' || msg.length > 8000 || /^(AIM|AIMS|SHOT|PLACE|STATE|SEQ)\|.*(NaN|Infinity)/.test(msg) || !TYPES.has(msg.split('|', 1)[0]))
       return ws.close(1008, 'bad');
     if (msg.startsWith('NAME|')) {
       const a = ws.deserializeAttachment();
@@ -760,7 +793,19 @@ export class Hub {
       o.send(msg.startsWith('CHAT|') ? msg : 'MSG|' + clean(msg.slice(4, 64), c.words));
     });
   }
-  webSocketClose(ws) { this.drop(ws); }
-  webSocketError(ws) { this.drop(ws); }
-  drop(ws) { try { this.peer(ws)?.close(4000, 'left'); } catch {} try { ws.close(1000); } catch {} }
+  webSocketClose(ws, code) { return this.drop(ws, code); }
+  webSocketError(ws) { return this.drop(ws, 1006); }
+  async drop(ws, code) {
+    const a = ws.deserializeAttachment();
+    try { ws.close(1000); } catch {}
+    if (a.bell || a.dead) return;
+    ws.serializeAttachment({ ...a, dead: true });
+    // کد ۱۰۰۰ یعنی خودش خارج شده؛ کدهای ۴۰۰۰ به بعد یعنی سرور بسته است
+    if (!a.re || code === 1000 || code === 1008 || code >= 4000 || a.claim !== undefined) return this.end(a);
+    this.forget(a.guest);
+    this.lost.set(a.guest, { a, timer: setTimeout(() => { this.lost.delete(a.guest); this.end(a); this.stat('gone'); }, 30000) });
+    const o = this.socketOf(a.opp);
+    if (o) o.send('PEER|0');
+    await this.stat('drop');
+  }
 }

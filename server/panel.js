@@ -109,7 +109,12 @@ const setRange=v=>{range=Math.min(365,Math.max(2,Math.floor(Number(v))||7));loca
 for(const v of [7,14,30,90,365]){const b=el('button',v+' روز',v===range?'ok':'');b.onclick=()=>setRange(v);seg.append(b)}s0.append(seg);
 for(const [k,n,col] of [['games','🎱 بازی‌ها','#5ee7ff'],['active','👀 بازدید روزانه','#2ee59d'],['born','🆕 ثبت‌نام','#c58bff']]){const a=D.days.slice(-range).map(d=>d[k]||0),c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0).toLocaleString('fa-IR'),'c');c.append(chart(k,dayLabels(a.length),a,col));s0.append(c)}
 const r=el('div','میزهای زنده','c');for(const fee of D.cfg.fees){const x=D.rooms[fee]||{play:0,wait:0};r.append(el('div','ورودی '+fee+': '+x.play/2+' بازی، '+x.wait+' منتظر'))}
-const b=el('button','تازه‌سازی');b.onclick=load;s0.append(r,b)}
+const rc=el('div','🔌 اتصال دوباره (امروز)','c'),sumR=k=>D.days.slice(-range).reduce((x,d)=>x+(d[k]||0),0).toLocaleString('fa-IR'),td=k=>(t[k]||0).toLocaleString('fa-IR');
+for(const [k,n] of [['drop','قطعی در بازی'],['retry','درخواست اتصال دوباره'],['rejoin','برگشت موفق'],['gone','برنگشتند']])rc.append(el('div',n+': '+td(k)+'  •  در '+range+' روز: '+sumR(k)));
+const rv=D.days.slice(-range).map(d=>d.retry||0);rc.append(chart('retry',dayLabels(rv.length),rv,'#ff9f43'));
+const qa=el('div','⚡ دسترسی سریع','c');for(const [n,go] of [['🔎 جستجوی بازیکن',()=>{tab(1);q.focus()}],['⚠️ مشکوک‌ها',()=>{tab(1);f.value='flag';draw()}],['🟢 آنلاین‌ها',()=>{tab(1);f.value='on';draw()}],['🎁 ارسال هدیه',()=>tab(2)]]){const z=el('button',n);z.onclick=go;qa.append(z)}
+g.after(qa);
+const b=el('button','تازه‌سازی');b.onclick=load;s0.append(r,rc,b)}
 function thumb(id,size){const i=el('img','');i.src='/thumbs/'+(/^(tbl|cue)/.test(id)?id:'coin')+'.webp';i.loading='lazy';i.style.cssText='width:'+size+'px;height:'+size+'px;object-fit:contain;flex:none';return i}
 function label(id){const x=ITEMS.find(a=>a[0]===id);return x?(id[0]==='t'?'میز ':'چوب ')+x[1]:id}
 function strip(ids){const r=el('div','');for(const id of ids){const i=thumb(id,56);i.title=label(id);r.append(i)}return r}
