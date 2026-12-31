@@ -286,7 +286,7 @@ class GameActivity : Activity() {
         if (answer) BtLink.send("VOICE|OK")
         if (useRtc) {
             voice?.route(true)
-            rtc = Rtc(applicationContext, if (glare) intent.getIntExtra("local", 0) == 0 else !answer, intent.getBooleanExtra("friendly", false),
+            rtc = Rtc(applicationContext, if (glare) intent.getIntExtra("local", 0) == 0 else !answer,
                 { BtLink.send(it) }, { rtc = null; oldCall(true) }).also {
                 it.mute(voice?.muted == true)
                 it.start(store.getString("guest", "") ?: "")

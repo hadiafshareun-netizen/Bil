@@ -10,7 +10,7 @@ import org.webrtc.audio.JavaAudioDeviceModule
 
 /** تماس WebRTC؛ اگر وصل نشود fail صدا زده می‌شود تا تماس قدیمی ادامه دهد */
 class Rtc(
-    private val ctx: Context, private val offerer: Boolean, private val allowDirect: Boolean,
+    private val ctx: Context, private val offerer: Boolean,
     private val send: (String) -> Unit, private val fail: () -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -33,8 +33,8 @@ class Rtc(
     private fun open(j: JSONObject?) {
         val relay = j?.optBoolean("relay") == true
         val list = j?.optJSONArray("ice")
-        // بدون سرور واسطه، IP دو طرف دیده می‌شود؛ پس فقط بین دوستان
-        if (list == null || (!relay && !allowDirect)) { giveUp(); return }
+        // فقط از سرور واسطه، تا IP هیچ‌کس دیده نشود
+        if (list == null || !relay) { giveUp(); return }
         try {
             PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(ctx).createInitializationOptions())
             val adm = JavaAudioDeviceModule.builder(ctx).createAudioDeviceModule()
@@ -48,7 +48,7 @@ class Rtc(
                     .setUsername(o.optString("username")).setPassword(o.optString("credential")).createIceServer()
             }
             val cfg = PeerConnection.RTCConfiguration(servers)
-            if (relay && !allowDirect) cfg.iceTransportsType = PeerConnection.IceTransportsType.RELAY
+            cfg.iceTransportsType = PeerConnection.IceTransportsType.RELAY
             val p = f.createPeerConnection(cfg, watcher) ?: run { giveUp(); return }
             pc = p
             source = f.createAudioSource(MediaConstraints())
