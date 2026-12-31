@@ -32,7 +32,7 @@ class Voice(private val send: (String) -> Unit) {
             rec.release()
             // خیلی کوتاه‌ها فرستاده نمی‌شوند
             if (packets.size >= 2) {
-                val parts = packets.chunked(12)
+                val parts = packets.chunked(6)   // سرور پیام بالای ۸۰۰۰ نویسه را قطع می‌کند
                 for ((i, c) in parts.withIndex()) send("VOICE|M|${if (i == parts.lastIndex) 1 else 0}|" + c.joinToString(","))
             }
             done()
