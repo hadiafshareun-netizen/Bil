@@ -105,7 +105,7 @@ s0.append(g);
 const seg=el('div','📅 بازه‌ی نمودارها (۲ تا ۳۶۵ روز)','c'),days=el('input','');days.type='number';days.min=2;days.max=365;days.value=range;seg.append(days);
 const setRange=v=>{range=Math.min(365,Math.max(2,Math.floor(Number(v))||7));localStorage.range=range;dash()};days.onchange=()=>setRange(days.value);
 for(const v of [7,14,30,90,365]){const b=el('button',v+' روز',v===range?'ok':'');b.onclick=()=>setRange(v);seg.append(b)}s0.append(seg);
-for(const [k,n,col] of [['games','🎱 بازی‌ها','#5ee7ff'],['active','👀 بازدید روزانه','#2ee59d'],['born','🆕 ثبت‌نام','#c58bff']]){const a=D.days.slice(-range).map(d=>d[k]||0),c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0).toLocaleString('fa-IR'),'c');c.append(line(a,col));s0.append(c)}
+for(const [k,n,col] of [['games','🎱 بازی‌ها','#5ee7ff'],['active','👀 بازدید روزانه','#2ee59d'],['born','🆕 ثبت‌نام','#c58bff']]){const a=D.days.slice(-range).map(d=>d[k]||0),c=el('div',n+' • جمع: '+a.reduce((x,y)=>x+y,0).toLocaleString('fa-IR'),'c');c.append(chart(k,dayLabels(a.length),a,col));s0.append(c)}
 const r=el('div','میزهای زنده','c');for(const fee of D.cfg.fees){const x=D.rooms[fee]||{play:0,wait:0};r.append(el('div','ورودی '+fee+': '+x.play/2+' بازی، '+x.wait+' منتظر'))}
 const b=el('button','تازه‌سازی');b.onclick=load;s0.append(r,b)}
 function thumb(id,size){const i=el('img','');i.src='/thumbs/'+(/^(tbl|cue)/.test(id)?id:'coin')+'.webp';i.loading='lazy';i.style.cssText='width:'+size+'px;height:'+size+'px;object-fit:contain;flex:none';return i}
@@ -192,6 +192,30 @@ mine.textContent='';for(const t of D.cfg.templates)row(mine,t.title,t.kind==='ch
 if(localStorage.h)theme(Number(localStorage.h));
 
 
+const dayLabels=n=>Array.from({length:n},(_,i)=>new Date(Date.now()-(n-1-i)*864e5).toLocaleDateString('fa-IR',{month:'numeric',day:'numeric'}));
+const KINDS=[['bar','ستونی'],['cyl','استوانه‌ای'],['hbar','میله‌ای افقی'],['line','خطی'],['area','مساحتی'],['pie','دایره‌ای']];
+const PAL=['#ffd166','#5ee7ff','#2ee59d','#c58bff','#ff8fa3','#ff9f43','#5a8bff','#a3e635','#f472b6','#94a3b8'];
+function chart(id,labels,vals,col){col=col||'#ffd166';const w=el('div',''),sel=el('select',''),box=el('div','');
+for(const [v,n] of KINDS){const o=el('option','نمودار '+n);o.value=v;sel.append(o)}
+try{sel.value=localStorage['ch_'+id]||'bar'}catch(e){}
+const a=vals.map(v=>Math.max(0,v||0)),fa=v=>Math.round(v).toLocaleString('fa-IR'),top=Math.max(1,...a),sum=a.reduce((x,y)=>x+y,0),n=a.length;
+function draw(){const t=sel.value,W=320/(n||1);let s='';const R=(x,y,wd,h,f,rx)=>'<rect x="'+x+'" y="'+y+'" width="'+wd+'" height="'+h+'" rx="'+(rx||2)+'" fill="'+f+'"/>';
+if(!sum){box.textContent='هنوز داده‌ای ثبت نشده';return}
+if(t==='bar'||t==='cyl')a.forEach((v,i)=>{const h=v/top*130,x=i*W+W*.15,b=W*.7,y=140-h;s+=R(x,y,b,h,col);if(t==='cyl'&&v)s+='<rect x="'+(x+b*.6)+'" y="'+y+'" width="'+b*.4+'" height="'+h+'" fill="#0004"/><ellipse cx="'+(x+b/2)+'" cy="140" rx="'+b/2+'" ry="'+Math.min(4,b/4)+'" fill="'+col+'"/><ellipse cx="'+(x+b/2)+'" cy="'+y+'" rx="'+b/2+'" ry="'+Math.min(4,b/4)+'" fill="'+col+'" stroke="#fff8"/>'});
+if(t==='line'||t==='area'){const pts=a.map((v,i)=>(i*W+W/2)+','+(140-v/top*130)).join(' ');if(t==='area')s+='<polygon points="'+W/2+',140 '+pts+' '+(320-W/2)+',140" fill="'+col+'" opacity=".35"/>';s+='<polyline points="'+pts+'" fill="none" stroke="'+col+'" stroke-width="2.5"/>';a.forEach((v,i)=>s+='<circle cx="'+(i*W+W/2)+'" cy="'+(140-v/top*130)+'" r="2.5" fill="'+col+'"/>')}
+if(t==='pie'){let at=0;a.forEach((v,i)=>{if(!v)return;const p=v/sum*100;s+='<circle cx="160" cy="80" r="40" fill="none" stroke="'+PAL[i%PAL.length]+'" stroke-width="70" pathLength="100" stroke-dasharray="'+p+' '+(100-p)+'" stroke-dashoffset="'+(-at)+'"/>';at+=p})}
+box.innerHTML='';if(t!=='hbar'){box.innerHTML='<svg viewBox="0 0 320 160" style="width:100%;direction:ltr;margin-top:8px">'+s+'</svg>'}
+a.forEach((v,i)=>{if(n>12&&!v)return;const r=el('div',labels[i]+': '+fa(v));r.style.fontSize='12px';if(t==='pie')r.style.borderRight='10px solid '+PAL[i%PAL.length],r.style.paddingRight='6px';if(t==='hbar'){const b=el('div','');b.style.cssText='height:10px;border-radius:5px;background:'+col+';width:'+v/top*100+'%';r.append(b)}box.append(r)})}
+sel.onchange=()=>{try{localStorage['ch_'+id]=sel.value}catch(e){}draw()};draw();w.append(sel,box);return w}
+const IN=[['win','برد آنلاین'],['robot','برد ربات'],['bt','برد بلوتوثی'],['play','پاداش پایان بازی'],['refund','برگشت ورودی'],['buy','خرید سکه'],['bonus','هدیه‌ی اولین آنلاین'],['gift','هدیه‌ی مدیر و جایزه']];
+const OUT=[['fee','ورودی مسابقه'],['loss','هزینه‌ی باخت'],['shop','خرید از فروشگاه'],['card','خرید کارت'],['event','ورودی رویداد'],['take','کسر مدیر']];
+function coinReport(box){const days=Object.entries(D.flow||{}).sort().slice(-range),tot=k=>days.reduce((s,[,d])=>s+(d[k]||0),0),fa=v=>v.toLocaleString('fa-IR');
+const all=(list)=>list.reduce((s,[k])=>s+tot(k),0),lab=days.map(([d])=>new Date(d.slice(3)).toLocaleDateString('fa-IR',{month:'numeric',day:'numeric'}));
+box('🟨 کارت طلایی موجود: '+fa(D.players.reduce((s,p)=>s+(p.cards||0),0)));
+box('🔥 سکه‌ی نابودشده با کارمزد: '+fa(tot('cut')));
+for(const [id,name,list,col] of [['in','➕ سکه‌ی اضافه‌شده',IN,'#2ee59d'],['out','➖ سکه‌ی کم‌شده',OUT,'#ff8fa3']]){
+box(name+' از هر منبع • جمع: '+fa(all(list))).append(chart(id+'k',list.map(x=>x[1]),list.map(([k])=>tot(k)),col));
+box(name+' روزانه').append(chart(id+'d',lab,days.map(([,d])=>list.reduce((s,[k])=>s+(d[k]||0),0)),col))}}
 function line(a,col){col=col||'#ffd166';const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg'),have=a.filter(v=>v!=null),w=document.createElement('div');
 if(!have.length){w.textContent='هنوز داده‌ای برای این بازه ثبت نشده';return w}
 const top=Math.max(1,...have),fa=v=>Math.round(v).toLocaleString('fa-IR'),date=i=>new Date(Date.now()-(a.length-1-i)*864e5).toLocaleDateString('fa-IR',{month:'short',day:'numeric'});
@@ -223,7 +247,8 @@ const reg=D.players.filter(x=>x.gm).length,idle=D.players.filter(x=>!x.played&&!
 for(const l of ['با جیمیل: '+reg,'بدون ثبت‌نام: '+(D.players.length-reg),'بدون فعالیت (هیچ بازی آنلاین): '+idle.length]){const t=document.createElement('div');t.textContent=l;u.append(t)}
 const dt=document.createElement('details'),sm=document.createElement('summary');sm.textContent='فهرست بدون فعالیت';dt.append(sm);
 for(const x of idle.slice(0,200)){const t=document.createElement('div');t.textContent=x.name+' ('+x.code+')';dt.append(t)}u.append(dt);
-for(const [k,n] of [['coins','💰 کل سکه‌ها'],['avg','⚖️ میانگین سکه']]){const c=box(n+' (روزانه)');c.append(line(D.days.slice(-range).map(d=>d[k]),k==='coins'?'#ffd166':'#ff8fa3'))}
+for(const [k,n] of [['coins','💰 کل سکه‌ها'],['avg','⚖️ میانگین سکه']]){const c=box(n+' (روزانه)');const v=D.days.slice(-range).map(d=>d[k]);c.append(chart(k,dayLabels(v.length),v,k==='coins'?'#ffd166':'#ff8fa3'))}
+coinReport(box);
 s0.insertBefore(u,s0.children[1]||null);
 btn(e,'🎨 تغییر رنگ پنل',()=>{localStorage.t=(+(localStorage.t||0)+1)%3;document.body.dataset.t=localStorage.t});
 const d0=D.days[D.days.length-1]||{},d1=D.days[D.days.length-2]||{},rep=box('📋 گزارش امروز (نسبت به دیروز)');

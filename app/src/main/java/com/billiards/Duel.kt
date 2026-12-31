@@ -145,6 +145,7 @@ object Duel {
         Online.play(guest, "$fee-$room", { local ->
             linking?.dismiss(); linking = null
             main.removeCallbacks(giveUp)
+            Flow.add(p, "fee", fee)
             p.edit().putInt("wallet", Profile.wallet(p) - fee).putInt("pendFee", fee).putInt("pendRisk", 0).apply()
             Online.onBothShot = { Profile.clearPending(p) }
             a.startActivity(Ui.gameIntent(a, 1, local, 2).putExtra("fee", fee).putExtra("cupRisk", 0).putExtra("friendly", true)

@@ -106,6 +106,7 @@ class Shop(private val act: ComponentActivity, private val p: SharedPreferences,
             if (item) p.edit().putBoolean("own_$sku", true).apply()
             if (mark !in paid()) {
                 val coins = j.optInt("coins")
+                Flow.add(p, "buy", coins)
                 p.edit().putInt("wallet", Profile.wallet(p) + coins).putString("paid", (paid() + mark).takeLast(300).joinToString(",")).commit()
                 if (coins > 0) { toast("$coins سکه به حساب تو اضافه شد"); Sfx.play(Sfx.WIN, 0.5f, 1.2f) }
                 Account.sync(p)

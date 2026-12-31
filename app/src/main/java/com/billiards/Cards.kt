@@ -61,7 +61,7 @@ object Cards {
                     Triple("خرید", Pop.GREEN, {
                         if (Profile.wallet(p) < coins) Toast.makeText(a, "سکه کافی نیست", Toast.LENGTH_LONG).show()
                         else call(p, "op=buy") { ok ->
-                            if (ok) { p.edit().putInt("wallet", Profile.wallet(p) - coins).apply(); done() } else fail(a)
+                            if (ok) { Flow.add(p, "card", coins); p.edit().putInt("wallet", Profile.wallet(p) - coins).apply(); done() } else fail(a)
                         }
                     }),
                     Triple("انصراف", Pop.RED, { })))

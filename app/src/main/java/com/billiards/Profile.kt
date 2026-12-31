@@ -63,6 +63,7 @@ object Profile {
     fun refundPending(p: SharedPreferences) {
         val fee = p.getInt("pendFee", 0)
         if (fee <= 0) return
+        Flow.add(p, "refund", fee)
         p.edit().putInt("wallet", wallet(p) + fee).putInt("trophies", cups(p) + p.getInt("pendRisk", 0))
             .remove("pendFee").remove("pendRisk").apply()
     }
@@ -70,6 +71,7 @@ object Profile {
     fun addResult(p: SharedPreferences, won: Boolean, draw: Boolean) {
         val e = p.edit()
         e.putInt("xp", p.getInt("xp", 0) + if (won) 40 else if (draw) 20 else 15)
+        Flow.add(p, "play", if (won) 20 else if (draw) 5 else 1)
         e.putInt("wallet", wallet(p) + if (won) 20 else if (draw) 5 else 1)
         e.putInt("games", p.getInt("games", 0) + 1)
         if (won) { e.putInt("wins", p.getInt("wins", 0) + 1) }
@@ -82,6 +84,7 @@ object Profile {
     /** یک باخت را از آمار حذف می‌کند (بدون جایزه‌ی جام) */
     fun removeLoss(p: SharedPreferences): Boolean {
         if (losses(p) == 0 || wallet(p) < LOSS_PRICE) return false
+        Flow.add(p, "loss", LOSS_PRICE)
         p.edit().putInt("games", p.getInt("games", 0) - 1).putInt("wallet", wallet(p) - LOSS_PRICE).apply()
         return true
     }

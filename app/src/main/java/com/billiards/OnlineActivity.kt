@@ -38,6 +38,7 @@ class OnlineActivity : Activity() {
         Ui.fullscreen(this)
         // هدیه‌ی یک‌باره تا بازیکن جدید بتواند وارد بازی آنلاین شود
         if (!prefs.getBoolean("onlineGift", false))
+            Flow.add(prefs, "bonus", 1000)
             prefs.edit().putBoolean("onlineGift", true).putInt("wallet", Profile.wallet(prefs) + 1000).apply()
         col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
@@ -106,6 +107,7 @@ class OnlineActivity : Activity() {
             // باخت از همین حالا کم می‌شود تا خروج وسط بازی فرار از کسر نباشد؛ با برد یا مساوی برمی‌گردد
             val friendly = code.isNotEmpty()
             val risk = if (friendly) 0 else Profile.cupLoss(Profile.cups(prefs), fee)
+            Flow.add(prefs, "fee", fee)
             prefs.edit().putInt("wallet", Profile.wallet(prefs) - fee).putInt("trophies", Profile.cups(prefs) - risk)
                 .putInt("pendFee", fee).putInt("pendRisk", risk).apply()
             Online.onBothShot = { Profile.clearPending(prefs) }

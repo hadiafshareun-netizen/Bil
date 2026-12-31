@@ -119,12 +119,14 @@ class GameActivity : Activity() {
                 val pay = if (settled) 0 else if (winner == local) fee * (200 - prefs.getInt("cut", 20)) / 100 else if (winner == -1) fee else 0
                 if (!settled) cupResult(winner == local, winner == -1)
                 settled = true
+                Flow.add(prefs, "win", pay); Flow.add(prefs, "cut", fee * prefs.getInt("cut", 20) / 100)
                 prefs.edit().putInt("wallet", before + pay).apply()
             } else if (winner == local && !intent.getBooleanExtra("friendly", false) && (mode == 0 || BtLink.remote == null)) {
                 val pay = prefs.getInt(if (mode == 0) "robotPay" else "btPay", 0)
                 val day = (System.currentTimeMillis() / 86400000L).toString()
                 val n = if (prefs.getString("payDay", "") == day) prefs.getInt("payN", 0) else 0
                 if (pay > 0 && n < prefs.getInt("payCap", 0)) {
+                    Flow.add(prefs, if (mode == 0) "robot" else "bt", pay)
                     prefs.edit().putInt("wallet", before + pay).putString("payDay", day).putInt("payN", n + 1).apply()
                     Toast.makeText(this, "پاداش برد: $pay سکه", Toast.LENGTH_LONG).show()
                 }
@@ -139,6 +141,7 @@ class GameActivity : Activity() {
                     Toast.makeText(this, "بازی شروع نشده بود؛ سکه و جامی حساب نشد", Toast.LENGTH_LONG).show()
                 } else if (fee > 0 && !settled && Online.opponentLeft) {
                     settled = true
+                    Flow.add(prefs, "win", fee * (200 - prefs.getInt("cut", 20)) / 100)
                     prefs.edit().putInt("wallet", Profile.wallet(prefs) + fee * (200 - prefs.getInt("cut", 20)) / 100).apply()
                     cupResult(true, false)
                 }
@@ -217,6 +220,7 @@ class GameActivity : Activity() {
             .setPositiveButton("خرید") { _, _ ->
                 if (Profile.wallet(store) < r.price) say("سکه کافی نیست")
                 else {
+                    Flow.add(store, "shop", r.price)
                     store.edit().putInt("wallet", Profile.wallet(store) - r.price).apply()
                     Talk.add(store, "callsBought")
                     startCall()
