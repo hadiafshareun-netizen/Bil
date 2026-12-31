@@ -11,9 +11,10 @@ android {
     defaultConfig {
         applicationId = "com.billiards.game"
         minSdk = 26
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         targetSdk = 34
-        versionCode = 80
-        versionName = "1.61.0"
+        versionCode = 81
+        versionName = "1.62.0"
     }
 
     // کلید ثابت: باعث می‌شود نسخه‌های جدید روی نسخه قبلی نصب شوند (بدون حذف برنامه)
@@ -46,6 +47,7 @@ android {
 }
 
 dependencies {
+    implementation("io.github.webrtc-sdk:android:125.6422.06.1")
     implementation("com.github.cafebazaar.Poolakey:poolakey:2.2.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.credentials:credentials:1.3.0")

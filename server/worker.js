@@ -8,7 +8,7 @@ export default {
       + '<p>برای بازی آنلاین این اطلاعات روی سرور ذخیره می‌شود: شناسه‌ی تصادفی دستگاه، نام نمایشی، سکه، سطح، جام، بردها، خریدها و در صورت ورود با جیمیل، نشانی ایمیل.</p>'
       + '<p>پرداخت‌ها از طریق کافه‌بازار انجام می‌شود و اطلاعات کارت بانکی به ما نمی‌رسد.</p><p>دوربین فقط برای خواندن کد QR و دسترسی بلوتوث و مکان (در اندرویدهای قدیمی) فقط برای اتصال دو گوشی است.</p>'
       + '<p>این اطلاعات برای تبلیغات فروخته نمی‌شود. برای پرسش یا درخواست درباره‌ی اطلاعات خود، از راه پشتیبانی درج‌شده در صفحه‌ی بازی در بازار تماس بگیرید.</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
-    const ok = p === '/play' || p === '/bell' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/join', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend', '/contact', '/card'].includes(p);
+    const ok = p === '/play' || p === '/bell' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/join', '/turn', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend', '/contact', '/card'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -96,6 +96,20 @@ export class Hub {
     u.cards = (u.cards || 0) - (r.costCards || 0); await db.put('p:' + g, u);
     r.joined = [...(r.joined || []), g]; await db.put('cfg', c); await this.settle();
     return Response.json({ ok: true, fresh: true, coins: r.costCoins || 0, cards: u.cards });
+  }
+  async turn(guest) {
+    const u = await this.state.storage.get('p:' + guest);
+    if (!u || banned(u)) return Response.json({});
+    const { TURN_KEY_ID: id, TURN_KEY_TOKEN: token } = this.env;
+    if (id && token) try {
+      const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`,
+        { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ ttl: 7200 }) });
+      if (r.ok) {
+        const ice = [(await r.json()).iceServers].flat().map(s => ({ ...s, urls: [s.urls].flat() }));
+        return Response.json({ relay: true, ice });
+      }
+    } catch {}
+    return Response.json({ relay: false, ice: [{ urls: ['stun:stun.cloudflare.com:3478'] }] });
   }
   async settle() {
     const c = await this.cfg(), now = Date.now(), db = this.state.storage;
@@ -691,6 +705,7 @@ export class Hub {
     if (url.pathname === '/friend') return this.friend(url.searchParams.get('guest') || '', url.searchParams.get('op'), url.searchParams.get('code') || '', Number(url.searchParams.get('fee')) || 0);
     if (url.pathname === '/contact') return this.contact(req);
     if (url.pathname === '/card') return this.card(url.searchParams);
+    if (url.pathname === '/turn') return this.turn(url.searchParams.get('guest') || '');
     if (url.pathname === '/join') return this.join(url.searchParams);
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news(url.searchParams.get('guest') || '');

@@ -93,7 +93,7 @@ class GameActivity : Activity() {
         if (mode == 1) {
             voice = Voice(applicationContext) { BtLink.send(it) }
             v.onCallTap = { if (call == IDLE) startCall() else endCall(true) }
-            v.onMuteTap = { voice?.let { it.muted = !it.muted; v.micMuted = it.muted } }
+            v.onMuteTap = { voice?.let { it.muted = !it.muted; v.micMuted = it.muted; rtc?.mute(it.muted) } }
             v.onTypeChat = { typeChat() }
             v.onVoice = { onVoice(it) }
         }
@@ -235,8 +235,10 @@ class GameActivity : Activity() {
     private fun onVoice(parts: List<String>) {
         when (parts.getOrNull(1)) {
             "D" -> if (call == ACTIVE) voice?.play(parts.getOrElse(2) { "" })
-            "REQ" -> if (call == IDLE) ring() else if (call == CALLING) connect(true)
+            "REQ" -> if (call == IDLE) ring() else if (call == CALLING) connect(true, glare = true)
             "OK" -> if (call == CALLING) connect(false) else if (call == IDLE) BtLink.send("VOICE|END")
+            "SDP" -> rtc?.onSdp(parts.getOrElse(2) { "" }, parts.getOrElse(3) { "" })
+            "FB" -> if (call == ACTIVE && rtc != null) oldCall(false)
             "END" -> if (call != IDLE) {
                 endCall(false)
                 say("تماس پایان یافت")
@@ -261,9 +263,19 @@ class GameActivity : Activity() {
         ringDialog?.setOnDismissListener { Ui.fullscreen(this) }
     }
 
-    private fun connect(answer: Boolean) {
+    private var rtc: Rtc? = null
+
+    /** برگشت به تماس قدیمی (از راه سرور بازی) */
+    private fun oldCall(tell: Boolean) {
+        rtc?.close(); rtc = null
+        if (tell) BtLink.send("VOICE|FB")
+        if (voice?.start() != true) { endCall(true); say("میکروفون در دسترس نیست") }
+    }
+
+    private fun connect(answer: Boolean, glare: Boolean = false) {
         handler.removeCallbacks(ringTimeout)
-        if (voice?.start() != true) {
+        val useRtc = BtLink.remote != null
+        if (!useRtc && voice?.start() != true) {
             endCall(true)
             say("میکروفون در دسترس نیست")
             return
@@ -272,6 +284,14 @@ class GameActivity : Activity() {
         if (!answer) Talk.add(store, "callsUsed")   // فقط تماس‌گیرنده حساب می‌شود
         volumeControlStream = AudioManager.STREAM_VOICE_CALL
         if (answer) BtLink.send("VOICE|OK")
+        if (useRtc) {
+            voice?.route(true)
+            rtc = Rtc(applicationContext, if (glare) intent.getIntExtra("local", 0) == 0 else !answer, intent.getBooleanExtra("friendly", false),
+                { BtLink.send(it) }, { rtc = null; oldCall(true) }).also {
+                it.mute(voice?.muted == true)
+                it.start(store.getString("guest", "") ?: "")
+            }
+        }
     }
 
     private fun endCall(tell: Boolean) {
@@ -279,6 +299,8 @@ class GameActivity : Activity() {
         handler.removeCallbacks(ringTimeout)
         ringDialog?.dismiss()
         ringDialog = null
+        rtc?.close(); rtc = null
+        voice?.route(false)
         voice?.stop()
         voice?.muted = false
         volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE

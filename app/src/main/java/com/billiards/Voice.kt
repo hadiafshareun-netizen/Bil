@@ -126,7 +126,7 @@ class Voice(private val ctx: Context, private val send: (String) -> Unit) {
 
     /** بلندگو، مگر این‌که هدفون وصل باشد */
     @Suppress("DEPRECATION")
-    private fun route(on: Boolean) {
+    fun route(on: Boolean) {
         try {
             am.mode = if (on) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
             if (Build.VERSION.SDK_INT >= 31) {
