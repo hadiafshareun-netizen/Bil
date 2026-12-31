@@ -74,7 +74,7 @@ class OnlineActivity : Activity() {
         code.setTextColor(-1)
         code.setHintTextColor(0x99FFFFFF.toInt())
         for (fee in prefs.getString("fees", "250,500,1000")!!.split(",").map { it.toInt() }) {
-            val b = Glass.button(this, "ورودی $fee  •  جایزه‌ی برنده ${fee * (200 - prefs.getInt("cut", 20)) / 100}  •  🏆 ${Profile.cupWin(fee)}", Glass.BTN_GREEN, 16f)
+            val b = Glass.button(this, "ورودی $fee  •  جایزه‌ی برنده ${fee * (200 - prefs.getInt("cut", 20)) / 100}  •  🏆 ${Profile.cupWin(fee)}  •  دوستانه ${fee * (200 - prefs.getInt("fcut", prefs.getInt("cut", 20))) / 100}", Glass.BTN_GREEN, 16f)
             b.setOnClickListener { play(fee, code.text.toString().filter { it in '0'..'9' }.take(6)) }
             add(b)
         }

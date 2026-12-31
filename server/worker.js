@@ -14,7 +14,7 @@ export default {
   }
 };
 const banned = u => !!u?.ban && (!u.until || u.until > Date.now());
-const TALK = { chatExtra: false, chatPack: 10, chatPrice: 100, chatMax: 3, sec: 10, chat: true, chatDaily: 0, chatGame: 0, calls: true, callDaily: 0, extra: false, extraMax: 3, price: 100 };
+const TALK = { callGame: 0, vpack: 10, chatExtra: false, chatPack: 10, chatPrice: 100, chatMax: 3, sec: 10, chat: true, chatDaily: 0, chatGame: 0, calls: true, callDaily: 0, extra: false, extraMax: 3, price: 100 };
 const BAD = 'کیر کیری کون کونی کسکش کصکش کسخل کصخل کسمغز کسننه کصننه جنده جاکش دیوث قحبه مادرجنده مادرقحبه حرومزاده حرامزاده پدرسگ پدرسوخته لاشی گوه گایید گاییدم گاییدمت بیناموس fuck fucker fucking shit bitch asshole dick pussy whore cunt motherfucker kir kos koon kooni jende koskesh kosnane'.split(' ');
 const SUF = ['', 'ها', 'های', 'ی', 'ت', 'م', 'ش', 'تون', 'تو', 'مون', 'شون', 'ا'];
 const norm = s => s.toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[\u200c\u0640\p{Mn}]/gu, '').replace(/(.)\1+/gu, '$1');
@@ -79,7 +79,7 @@ export class Hub {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], limits: { online: -1, robot: -1, bt: -1 }, fees: [250, 500, 1000], pay: { cut: 20, robot: 0, bt: 0, cap: 10 }, prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { ...TALK, ...c.talk }; return c; }
+  async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], limits: { online: -1, robot: -1, bt: -1 }, fees: [250, 500, 1000], pay: { cut: 20, fcut: 20, robot: 0, bt: 0, cap: 10 }, prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { callGame: int(value?.callGame), vpack: Math.max(1, int(value?.vpack)), ...TALK, ...c.talk }; return c; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
@@ -285,7 +285,7 @@ export class Hub {
       c.limits = { online: lim(value?.online), robot: lim(value?.robot), bt: lim(value?.bt) };
       await db.put('cfg', c);
     }
-    else if (action === 'pay') { const c = await this.cfg(), int = (v, m) => Math.min(m, Math.max(0, Math.floor(Number(v) || 0))); c.pay = { cut: int(value?.cut, 100), robot: int(value?.robot, 1e5), bt: int(value?.bt, 1e5), cap: int(value?.cap, 1000) }; await db.put('cfg', c); }
+    else if (action === 'pay') { const c = await this.cfg(), int = (v, m) => Math.min(m, Math.max(0, Math.floor(Number(v) || 0))); c.pay = { cut: int(value?.cut, 100), fcut: int(value?.fcut, 100), robot: int(value?.robot, 1e5), bt: int(value?.bt, 1e5), cap: int(value?.cap, 1000) }; await db.put('cfg', c); }
     else if (action === 'showCount') { const c = await this.cfg(); c.showCount = !!value; await db.put('cfg', c); }
     else if (action === 'gid') { const c = await this.cfg(); c.gid = String(value).trim().slice(0, 200); await db.put('cfg', c); }
     else if (action === 'shop') {

@@ -8,7 +8,7 @@ class Voice(private val send: (String) -> Unit) {
     @Volatile private var recording = false
     private val got = StringBuilder()
 
-    fun record(sec: Int, done: () -> Unit) {
+    fun record(sec: Int, done: (Boolean) -> Unit) {
         if (recording) return
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) return
@@ -35,7 +35,7 @@ class Voice(private val send: (String) -> Unit) {
                 val parts = packets.chunked(6)   // سرور پیام بالای ۸۰۰۰ نویسه را قطع می‌کند
                 for ((i, c) in parts.withIndex()) send("VOICE|M|${if (i == parts.lastIndex) 1 else 0}|" + c.joinToString(","))
             }
-            done()
+            done(packets.size >= 2)
         }.start()
     }
 

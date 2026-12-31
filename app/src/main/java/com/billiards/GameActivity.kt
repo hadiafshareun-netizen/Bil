@@ -109,10 +109,10 @@ class GameActivity : Activity() {
             val before = Profile.wallet(prefs)
             Profile.addResult(prefs, winner == local, winner == -1)
             if (fee > 0) {
-                val pay = if (settled) 0 else if (winner == local) fee * (200 - prefs.getInt("cut", 20)) / 100 else if (winner == -1) fee else 0
+                val pay = if (settled) 0 else if (winner == local) fee * (200 - cutPct()) / 100 else if (winner == -1) fee else 0
                 if (!settled) cupResult(winner == local, winner == -1)
                 settled = true
-                Flow.add(prefs, "win", pay); Flow.add(prefs, "cut", fee * prefs.getInt("cut", 20) / 100)
+                Flow.add(prefs, "win", pay); Flow.add(prefs, "cut", fee * cutPct() / 100)
                 prefs.edit().putInt("wallet", before + pay).apply()
             } else if (winner == local && !intent.getBooleanExtra("friendly", false) && (mode == 0 || BtLink.remote == null)) {
                 val pay = prefs.getInt(if (mode == 0) "robotPay" else "btPay", 0)
@@ -134,8 +134,8 @@ class GameActivity : Activity() {
                     Toast.makeText(this, "بازی شروع نشده بود؛ سکه و جامی حساب نشد", Toast.LENGTH_LONG).show()
                 } else if (fee > 0 && !settled && Online.opponentLeft) {
                     settled = true
-                    Flow.add(prefs, "win", fee * (200 - prefs.getInt("cut", 20)) / 100)
-                    prefs.edit().putInt("wallet", Profile.wallet(prefs) + fee * (200 - prefs.getInt("cut", 20)) / 100).apply()
+                    Flow.add(prefs, "win", fee * (200 - cutPct()) / 100)
+                    prefs.edit().putInt("wallet", Profile.wallet(prefs) + fee * (200 - cutPct()) / 100).apply()
                     cupResult(true, false)
                 }
                 Toast.makeText(this, "اتصال قطع شد", Toast.LENGTH_SHORT).show()
@@ -175,7 +175,14 @@ class GameActivity : Activity() {
         then?.invoke(results.firstOrNull() == PackageManager.PERMISSION_GRANTED)
     }
 
-    private var calledThisGame = false
+    private var voicesInGame = 0
+
+    /** درصد کسر؛ بازی دوستانه درصد جدا دارد */
+    private fun cutPct(): Int {
+        val p = getSharedPreferences("b", MODE_PRIVATE)
+        val cut = p.getInt("cut", 20)
+        return if (intent.getBooleanExtra("friendly", false)) p.getInt("fcut", cut) else cut
+    }
     private var deaf = false
 
     private fun onTalk(down: Boolean) {
@@ -183,7 +190,8 @@ class GameActivity : Activity() {
         if (view?.game?.over == true || view?.peerMuted == true || !canTalk()) return
         val r = Talk.rules(store)
         if (!r.calls) { say("ویس فعلاً غیرفعال است"); return }
-        if (!calledThisGame && r.callDaily > 0 && Talk.used(store, "callsUsed") >= r.callDaily + Talk.used(store, "callsBought")) {
+        if (r.callGame > 0 && voicesInGame >= r.callGame) { say("سقف ویس این بازی پر شد"); return }
+        if (r.callDaily > 0 && Talk.used(store, "callsUsed") >= r.callDaily + Talk.used(store, "callsBought")) {
             offerExtra(r)
             return
         }
@@ -191,12 +199,12 @@ class GameActivity : Activity() {
             withMic { ok -> say(if (ok) "حالا دکمه را نگه دار و حرف بزن" else "بدون اجازه‌ی میکروفون ویس ممکن نیست") }
             return
         }
-        if (!calledThisGame) { calledThisGame = true; Talk.add(store, "callsUsed") }
         view?.recAt = android.os.SystemClock.elapsedRealtime()
         view?.recording = true
         view?.voiceSec = r.sec
-        voice?.record(r.sec) {
+        voice?.record(r.sec) { sent ->
             runOnUiThread {
+                if (sent) { voicesInGame++; Talk.add(store, "callsUsed") }
                 val v = view ?: return@runOnUiThread
                 v.recording = false
                 if (android.os.SystemClock.elapsedRealtime() - v.recAt >= r.sec * 1000L - 300) say("زمان تمام شد؛ ویس فرستاده شد")
@@ -207,20 +215,17 @@ class GameActivity : Activity() {
 
 
     private fun offerExtra(r: Talk.Rules) {
-        if (!r.extra || Talk.used(store, "callsBought") >= r.extraMax) {
-            say("ویس امروز شما تمام شده است")
-            return
-        }
+        if (!r.extra || Talk.used(store, "callPacks") >= r.extraMax) { say("ویس امروز شما تمام شده است"); return }
         val d = AlertDialog.Builder(this)
-            .setTitle("ویس رایگان امروز تمام شد")
-            .setMessage("ویس یک بازی اضافه با ${r.price} سکه؟ (موجودی: ${Profile.wallet(store)})")
+            .setTitle("ویس‌های رایگان امروز تمام شد")
+            .setMessage("${r.voicePack} ویس دیگر با ${r.price} سکه؟ (موجودی: ${Profile.wallet(store)})")
             .setPositiveButton("خرید") { _, _ ->
                 if (Profile.wallet(store) < r.price) say("سکه کافی نیست")
                 else {
                     Flow.add(store, "shop", r.price)
-                    store.edit().putInt("wallet", Profile.wallet(store) - r.price).apply()
-                    Talk.add(store, "callsBought")
-                    Unit
+                    store.edit().putInt("wallet", Profile.wallet(store) - r.price)
+                        .putInt("callsBought", Talk.used(store, "callsBought") + r.voicePack).apply()
+                    Talk.add(store, "callPacks")
                 }
             }
             .setNegativeButton("نه", null)
