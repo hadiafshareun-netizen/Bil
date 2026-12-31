@@ -8,7 +8,7 @@ class Voice(private val send: (String) -> Unit) {
     @Volatile private var recording = false
     private val got = StringBuilder()
 
-    fun record(done: () -> Unit) {
+    fun record(sec: Int, done: () -> Unit) {
         if (recording) return
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) return
@@ -21,7 +21,7 @@ class Voice(private val send: (String) -> Unit) {
             val codec = Adpcm()
             val packets = ArrayList<String>()
             val pcm = ShortArray(FRAME)
-            while (recording && packets.size < 50) {
+            while (recording && packets.size < sec * 5) {
                 var n = 0
                 while (n < FRAME) { val r = rec.read(pcm, n, FRAME - n); if (r <= 0) break; n += r }
                 if (n < FRAME) break

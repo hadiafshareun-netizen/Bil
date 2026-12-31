@@ -120,6 +120,7 @@ class GameView(
     var callState = 0
     var micMuted = false
     var deaf = false
+    var voiceSec = 10
     var peerMuted = false
     @Volatile var recording = false
     var onTalk: ((Boolean) -> Unit)? = null
@@ -1257,7 +1258,7 @@ class GameView(
         muteRect.set(fsL, talkRect.bottom + u * 0.12f, fsR, talkRect.bottom + u * 0.92f)
         panel(c, muteRect.left, muteRect.top, muteRect.right, muteRect.bottom, u * 0.25f, if (deaf) 0xFFFF5252.toInt() else 0xFF40C4FF.toInt())
         fitText(c, if (deaf) "🔇 بی‌صدا: روشن" else "🔊 بی‌صدا: خاموش", cx, muteRect.centerY(), wd, u * 0.3f, Color.WHITE)
-        val tips = if (peerMuted) listOf("طرف مقابل نمی‌خواهد", "ویس دریافت کند") else listOf("نگه دار، حرف بزن، رها کن", "هر ویس تا ۱۰ ثانیه", "بی‌صدا: ویس نمی‌گیری")
+        val tips = if (peerMuted) listOf("طرف مقابل نمی‌خواهد", "ویس دریافت کند") else listOf("نگه دار، حرف بزن، رها کن", "هر ویس تا $voiceSec ثانیه", "بی‌صدا: ویس نمی‌گیری")
         for ((i, t) in tips.withIndex()) fitText(c, t, cx, muteRect.bottom + u * (0.3f + i * 0.33f), fsR - fsL, u * 0.24f, 0xDDFFFFFF.toInt())
     }
 

@@ -33,7 +33,7 @@ nav button.on,.bar{background:linear-gradient(90deg,var(--a),var(--b))}
 .c{background:linear-gradient(180deg,#ffffff2e,#ffffff0a 40%,#ffffff08)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 </style>
 <h3>🎱 مدیریت ضربه نهایی</h3>
-<div class=c id=login><input id=key type=password placeholder="ADMIN_KEY"><button class=ok onclick="localStorage.k=key.value.trim();load()">ورود</button></div>
+<form class=c id=login onsubmit="event.preventDefault();localStorage.k=key.value.trim();load()"><input name=username autocomplete=username value=admin readonly><input id=key name=password type=password autocomplete=current-password placeholder="ADMIN_KEY"><button type=submit class=ok>ورود</button></form>
 <div id=app hidden>
 <section id=s0></section>
 <section id=s1 hidden><div class=flt><input id=minC type=number placeholder="حداقل جام" oninput="draw()"><input id=minN type=number placeholder="حداقل سکه" oninput="draw()"></div><input id=qc inputmode=numeric placeholder="🔎 جستجو با کد کاربر" oninput="draw()"><input id=q placeholder="نام، کد یا یادداشت" oninput="draw()"><select id=f onchange="draw()"><option value=all>همه<option value=on>آنلاین<option value=new>تازه‌وارد (۷ روز)<option value=idle>غایب (بیش از ۷ روز)<option value=ban>مسدود<option value=flag>برد مشکوک<option value=note>دارای یادداشت</select><select id=o onchange="draw()"><option value=cups>بیشترین جام<option value=wins>بیشترین برد<option value=seen>آخرین بازدید<option value=coins>بیشترین سکه<option value=born>جدیدترین<option value=week>برد این هفته<option value=month>برد این ماه</select><div class=c><b id=cnt></b><br><button onclick="pickAll()">انتخاب نتایج (تا ۴۰)</button><button onclick="sel.clear();draw()">لغو</button><button class=ok onclick="bulk('gift')">هدیه گروهی</button><button class=no onclick="bulk('ban')">مسدودی گروهی</button></div><div id=list></div></section>
@@ -45,10 +45,10 @@ nav button.on,.bar{background:linear-gradient(90deg,var(--a),var(--b))}
 <div class=c><b>🔑 ورود با جیمیل</b><input id=gid placeholder="Web Client ID"><button class=ok onclick="act('','gid',gid.value)">ذخیره</button></div>
 <div class=c><b>بازیابی پشتیبان</b><textarea id=bk rows=3 placeholder="متن پشتیبان را اینجا بچسبانید"></textarea><button class=no onclick="restore()">بازیابی برد و یادداشت</button></div>
 <div class=c><b>حالت تعمیرات</b><br><small>بازی آنلاین جدید بسته می‌شود</small><br><button id=mb onclick="toggle()"></button></div>
-<div class=c><b>📞 تماس و 💬 چت</b><br>
-<label><input type=checkbox id=tcalls style="width:auto"> تماس صوتی فعال</label><br>
-<label><input type=checkbox id=tcu style="width:auto" onchange="talkLock()"> تماس رایگان نامحدود</label><br><small>تعداد تماس رایگان هر روز</small><input id=tcd type=number min=1>
-<label><input type=checkbox id=textra style="width:auto" onchange="talkLock()"> فروش تماس اضافه با سکه</label><br><small>حداکثر تماس اضافه در روز</small><input id=tmax type=number><small>قیمت هر تماس اضافه (سکه)</small><input id=tprice type=number><hr>
+<div class=c><b>🎙️ ویس و 💬 چت</b><br>
+<label><input type=checkbox id=tcalls style="width:auto"> ویس فعال</label><br><small>حداکثر طول هر ویس (ثانیه، ۳ تا ۱۵)</small><input id=tsec type=number min=3 max=15>
+<label><input type=checkbox id=tcu style="width:auto" onchange="talkLock()"> ویس رایگان نامحدود</label><br><small>تعداد بازی با ویس رایگان در هر روز</small><input id=tcd type=number min=1>
+<label><input type=checkbox id=textra style="width:auto" onchange="talkLock()"> فروش ویس اضافه با سکه</label><br><small>حداکثر بازی اضافه با ویس در روز</small><input id=tmax type=number><small>قیمت ویس هر بازی اضافه (سکه)</small><input id=tprice type=number><hr>
 <label><input type=checkbox id=tchat style="width:auto"> چت فعال</label><br>
 <label><input type=checkbox id=tdu style="width:auto" onchange="talkLock()"> پیام روزانه نامحدود</label><br><small>سقف پیام هر نفر در روز</small><input id=tdd type=number min=1>
 <label><input type=checkbox id=tgu style="width:auto" onchange="talkLock()"> پیام در هر بازی نامحدود</label><br><small>سقف پیام هر نفر در هر بازی</small><input id=tgg type=number min=1>
@@ -136,10 +136,10 @@ btn('اصلاح برد',()=>ask('wins','تعداد برد (برد هفته و م
 if(p.flag)btn('رفع نشان مشکوک',()=>act(p.code,'clear'));list.append(d)}}count()}
 async function toggle(){const v=!D.cfg.maint;if(await ui(v?'بازی آنلاین بسته شود؟':'بازی آنلاین باز شود؟'))act('','maint',v)}
 function talkLock(){tcd.disabled=tcu.checked;textra.disabled=tcu.checked;tmax.disabled=tprice.disabled=tcu.checked||!textra.checked;tdd.disabled=tdu.checked;tgg.disabled=tgu.checked}
-async function saveTalk(){if((!tcu.checked&&!(tcd.value>0))||(!tdu.checked&&!(tdd.value>0))||(!tgu.checked&&!(tgg.value>0)))return toast('عدد سقف را بنویسید یا نامحدود را بزنید',true);await act('','talk',{chat:tchat.checked,chatDaily:tdu.checked?0:tdd.value,chatGame:tgu.checked?0:tgg.value,calls:tcalls.checked,callDaily:tcu.checked?0:tcd.value,extra:textra.checked,extraMax:tmax.value,price:tprice.value});toast('ذخیره شد')}
-function talkForm(){const t=D.cfg.talk;tcalls.checked=t.calls;tcu.checked=!t.callDaily;tcd.value=t.callDaily||'';textra.checked=t.extra;tmax.value=t.extraMax;tprice.value=t.price;tchat.checked=t.chat;tdu.checked=!t.chatDaily;tdd.value=t.chatDaily||'';tgu.checked=!t.chatGame;tgg.value=t.chatGame||'';talkLock()}
+async function saveTalk(){if((!tcu.checked&&!(tcd.value>0))||(!tdu.checked&&!(tdd.value>0))||(!tgu.checked&&!(tgg.value>0)))return toast('عدد سقف را بنویسید یا نامحدود را بزنید',true);await act('','talk',{chat:tchat.checked,chatDaily:tdu.checked?0:tdd.value,chatGame:tgu.checked?0:tgg.value,calls:tcalls.checked,sec:tsec.value,callDaily:tcu.checked?0:tcd.value,extra:textra.checked,extraMax:tmax.value,price:tprice.value});toast('ذخیره شد')}
+function talkForm(){const t=D.cfg.talk;tcalls.checked=t.calls;tsec.value=t.sec||10;tcu.checked=!t.callDaily;tcd.value=t.callDaily||'';textra.checked=t.extra;tmax.value=t.extraMax;tprice.value=t.price;tchat.checked=t.chat;tdu.checked=!t.chatDaily;tdd.value=t.chatDaily||'';tgu.checked=!t.chatGame;tgg.value=t.chatGame||'';talkLock()}
 function tools(){talkForm();mb.textContent=D.cfg.maint?'روشن است — خاموش کن':'خاموش است — روشن کن';mb.className=D.cfg.maint?'no':'ok';words.value=D.cfg.words.join('، ');
-log.textContent='گزارش کارهای مدیر';const N={gift:'هدیه',giftall:'هدیه همگانی',ban:'مسدودی',wins:'اصلاح برد',note:'یادداشت',name:'تغییر نام',kick:'قطع اتصال',clear:'رفع نشان',maint:'تعمیرات',words:'کلمات ممنوع',talk:'تماس و چت',top:'جایزه برترین‌ها',restore:'بازیابی',newsedit:'ویرایش اعلان',newsdel:'حذف اعلان',attend:'حاضری',chsave:'چالش',chdel:'حذف چالش',tpsave:'قالب',tpdel:'حذف قالب',take:'کسر سکه',rsave:'رویداد رقابتی',rdel:'حذف رویداد',rend:'پایان رویداد',shop:'قیمت‌ها'};
+log.textContent='گزارش کارهای مدیر';const N={gift:'هدیه',giftall:'هدیه همگانی',ban:'مسدودی',wins:'اصلاح برد',note:'یادداشت',name:'تغییر نام',kick:'قطع اتصال',clear:'رفع نشان',maint:'تعمیرات',words:'کلمات ممنوع',talk:'ویس و چت',top:'جایزه برترین‌ها',restore:'بازیابی',newsedit:'ویرایش اعلان',newsdel:'حذف اعلان',attend:'حاضری',chsave:'چالش',chdel:'حذف چالش',tpsave:'قالب',tpdel:'حذف قالب',take:'کسر سکه',rsave:'رویداد رقابتی',rdel:'حذف رویداد',rend:'پایان رویداد',shop:'قیمت‌ها'};
 for(const l of D.log.slice(0,30))log.append(el('div',when(l.t)+' • '+N[l.action]+' '+l.code+' '+l.value))}
 async function backup(){try{await navigator.clipboard.writeText(JSON.stringify(D.players));toast('کپی شد')}catch(e){toast('کپی نشد',true)}}
 let range=Number(localStorage.range)||30,edit='',redit='';

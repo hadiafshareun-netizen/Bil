@@ -14,7 +14,7 @@ export default {
   }
 };
 const banned = u => !!u?.ban && (!u.until || u.until > Date.now());
-const TALK = { chat: true, chatDaily: 0, chatGame: 0, calls: true, callDaily: 0, extra: false, extraMax: 3, price: 100 };
+const TALK = { sec: 10, chat: true, chatDaily: 0, chatGame: 0, calls: true, callDaily: 0, extra: false, extraMax: 3, price: 100 };
 const BAD = 'کیر کیری کون کونی کسکش کصکش کسخل کصخل کسمغز کسننه کصننه جنده جاکش دیوث قحبه مادرجنده مادرقحبه حرومزاده حرامزاده پدرسگ پدرسوخته لاشی گوه گایید گاییدم گاییدمت بیناموس fuck fucker fucking shit bitch asshole dick pussy whore cunt motherfucker kir kos koon kooni jende koskesh kosnane'.split(' ');
 const SUF = ['', 'ها', 'های', 'ی', 'ت', 'م', 'ش', 'تون', 'تو', 'مون', 'شون', 'ا'];
 const norm = s => s.toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/[\u200c\u0640\p{Mn}]/gu, '').replace(/(.)\1+/gu, '$1');
@@ -362,7 +362,7 @@ export class Hub {
       await db.put('cfg', c);
     } else if (action === 'talk') {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
-      c.talk = { chat: !!value?.chat, chatDaily: int(value?.chatDaily), chatGame: int(value?.chatGame), calls: !!value?.calls, callDaily: int(value?.callDaily), extra: !!value?.extra, extraMax: int(value?.extraMax), price: int(value?.price) };
+      c.talk = { chat: !!value?.chat, chatDaily: int(value?.chatDaily), chatGame: int(value?.chatGame), calls: !!value?.calls, sec: Math.min(15, Math.max(3, int(value?.sec) || 10)), callDaily: int(value?.callDaily), extra: !!value?.extra, extraMax: int(value?.extraMax), price: int(value?.price) };
       await db.put('cfg', c);
     } else if (action === 'maint' || action === 'words') {
       const c = await this.cfg();

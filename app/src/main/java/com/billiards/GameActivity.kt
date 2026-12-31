@@ -84,6 +84,7 @@ class GameActivity : Activity() {
         v.onChatLine = { mine, t -> addLine(mine, t) }
         if (mode == 1) {
             voice = Voice { BtLink.send(it) }
+            v.voiceSec = Talk.rules(store).sec
             v.onTalk = { onTalk(it) }
             v.onMuteTap = { deaf = !deaf; v.deaf = deaf; BtLink.send("VOICE|MUTE|" + if (deaf) 1 else 0) }
             v.onTypeChat = { typeChat() }
@@ -153,7 +154,7 @@ class GameActivity : Activity() {
     /** سرور قدیمی با پیام ناشناخته اتصال را قطع می‌کند؛ پس اول مطمئن می‌شویم. بلوتوث سرور ندارد. */
     private fun canTalk(): Boolean {
         val ok = BtLink.remote == null || getSharedPreferences("b", MODE_PRIVATE).getBoolean("talk", false)
-        if (!ok) say("برای تماس و چت آنلاین، سرور بازی باید به‌روز شود")
+        if (!ok) say("برای ویس و چت آنلاین، سرور بازی باید به‌روز شود")
         return ok
     }
 
@@ -192,18 +193,19 @@ class GameActivity : Activity() {
         }
         if (!calledThisGame) { calledThisGame = true; Talk.add(store, "callsUsed") }
         view?.recording = true
-        voice?.record { runOnUiThread { view?.recording = false } }
+        view?.voiceSec = r.sec
+        voice?.record(r.sec) { runOnUiThread { view?.recording = false } }
     }
 
 
     private fun offerExtra(r: Talk.Rules) {
         if (!r.extra || Talk.used(store, "callsBought") >= r.extraMax) {
-            say("تماس‌های امروز شما تمام شده است")
+            say("ویس امروز شما تمام شده است")
             return
         }
         val d = AlertDialog.Builder(this)
-            .setTitle("تماس‌های رایگان امروز تمام شد")
-            .setMessage("یک تماس اضافه با ${r.price} سکه؟ (موجودی: ${Profile.wallet(store)})")
+            .setTitle("ویس رایگان امروز تمام شد")
+            .setMessage("ویس یک بازی اضافه با ${r.price} سکه؟ (موجودی: ${Profile.wallet(store)})")
             .setPositiveButton("خرید") { _, _ ->
                 if (Profile.wallet(store) < r.price) say("سکه کافی نیست")
                 else {

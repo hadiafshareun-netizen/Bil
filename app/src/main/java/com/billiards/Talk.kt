@@ -11,6 +11,7 @@ object Talk {
         val chatDaily = j.optInt("chatDaily", 0)
         val chatGame = j.optInt("chatGame", 0)
         val calls = j.optBoolean("calls", true)
+        val sec = j.optInt("sec", 10).coerceIn(3, 15)
         val callDaily = j.optInt("callDaily", 0)
         val extra = j.optBoolean("extra", false)
         val extraMax = j.optInt("extraMax", 0)
