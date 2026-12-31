@@ -79,7 +79,7 @@ export class Hub {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], limits: { online: -1, robot: -1, bt: -1 }, fees: [250, 500, 1000], pay: { cut: 20, fcut: 20, robot: 0, bt: 0, cap: 10 }, prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { callGame: int(value?.callGame), vpack: Math.max(1, int(value?.vpack)), ...TALK, ...c.talk }; return c; }
+  async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], limits: { online: -1, robot: -1, bt: -1 }, fees: [250, 500, 1000], pay: { cut: 20, fcut: 20, robot: 0, bt: 0, cap: 10 }, prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { ...TALK, ...c.talk }; return c; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field]++; await this.state.storage.put(k, d);
@@ -362,7 +362,7 @@ export class Hub {
       await db.put('cfg', c);
     } else if (action === 'talk') {
       const c = await this.cfg(), int = v => Math.min(1e6, Math.max(0, Math.floor(Number(v) || 0)));
-      c.talk = { chatExtra: !!value?.chatExtra, chatPack: Math.max(1, int(value?.chatPack)), chatPrice: int(value?.chatPrice), chatMax: int(value?.chatMax), chat: !!value?.chat, chatDaily: int(value?.chatDaily), chatGame: int(value?.chatGame), calls: !!value?.calls, sec: Math.min(15, Math.max(3, int(value?.sec) || 10)), callDaily: int(value?.callDaily), extra: !!value?.extra, extraMax: int(value?.extraMax), price: int(value?.price) };
+      c.talk = { callGame: int(value?.callGame), vpack: Math.max(1, int(value?.vpack)), chatExtra: !!value?.chatExtra, chatPack: Math.max(1, int(value?.chatPack)), chatPrice: int(value?.chatPrice), chatMax: int(value?.chatMax), chat: !!value?.chat, chatDaily: int(value?.chatDaily), chatGame: int(value?.chatGame), calls: !!value?.calls, sec: Math.min(15, Math.max(3, int(value?.sec) || 10)), callDaily: int(value?.callDaily), extra: !!value?.extra, extraMax: int(value?.extraMax), price: int(value?.price) };
       await db.put('cfg', c);
     } else if (action === 'maint' || action === 'words') {
       const c = await this.cfg();
