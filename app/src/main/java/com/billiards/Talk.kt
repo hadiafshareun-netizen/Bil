@@ -10,6 +10,10 @@ object Talk {
         /** صفر یعنی نامحدود */
         val chatDaily = j.optInt("chatDaily", 0)
         val chatGame = j.optInt("chatGame", 0)
+        val chatExtra = j.optBoolean("chatExtra", false)
+        val chatPack = j.optInt("chatPack", 10)
+        val chatPrice = j.optInt("chatPrice", 100)
+        val chatMax = j.optInt("chatMax", 3)
         val calls = j.optBoolean("calls", true)
         val sec = j.optInt("sec", 10).coerceIn(3, 15)
         val callDaily = j.optInt("callDaily", 0)
@@ -24,7 +28,7 @@ object Talk {
     private fun roll(p: SharedPreferences) {
         val today = (System.currentTimeMillis() + 12_600_000L) / 86_400_000L
         if (p.getLong("talkDay", 0L) < today)
-            p.edit().putLong("talkDay", today).putInt("callsUsed", 0).putInt("callsBought", 0).putInt("chatsUsed", 0).apply()
+            p.edit().putLong("talkDay", today).putInt("callsUsed", 0).putInt("callsBought", 0).putInt("chatsUsed", 0).putInt("chatsBought", 0).putInt("chatPacks", 0).apply()
     }
     fun used(p: SharedPreferences, key: String): Int { roll(p); return p.getInt(key, 0) }
     fun add(p: SharedPreferences, key: String) { val n = used(p, key); p.edit().putInt(key, n + 1).apply() }

@@ -238,6 +238,26 @@ class GameActivity : Activity() {
         }
     }
 
+    private fun offerChat(r: Talk.Rules) {
+        if (!r.chatExtra || Talk.used(store, "chatPacks") >= r.chatMax) return
+        val d = AlertDialog.Builder(this)
+            .setTitle("پیام‌های رایگان امروز تمام شد")
+            .setMessage("${r.chatPack} پیام دیگر با ${r.chatPrice} سکه؟ (موجودی: ${Profile.wallet(store)})")
+            .setPositiveButton("خرید") { _, _ ->
+                if (Profile.wallet(store) < r.chatPrice) say("سکه کافی نیست")
+                else {
+                    Flow.add(store, "shop", r.chatPrice)
+                    store.edit().putInt("wallet", Profile.wallet(store) - r.chatPrice)
+                        .putInt("chatsBought", Talk.used(store, "chatsBought") + r.chatPack).apply()
+                    Talk.add(store, "chatPacks")
+                }
+            }
+            .setNegativeButton("نه", null)
+            .create()
+        d.setOnDismissListener { Ui.fullscreen(this) }
+        d.show()
+    }
+
     private fun sendChat(raw: String): Boolean {
         val v = view ?: return false
         if (raw.isBlank() || !canTalk()) return false
@@ -245,7 +265,7 @@ class GameActivity : Activity() {
         val why = when {
             !r.chat -> "چت فعلاً غیرفعال است"
             r.chatGame > 0 && chatsInGame >= r.chatGame -> "سقف پیام این بازی پر شد"
-            r.chatDaily > 0 && Talk.used(store, "chatsUsed") >= r.chatDaily -> "سقف پیام امروز پر شد"
+            r.chatDaily > 0 && Talk.used(store, "chatsUsed") >= r.chatDaily + Talk.used(store, "chatsBought") -> { offerChat(r); "سقف پیام امروز پر شد" }
             else -> null
         }
         if (why != null) { say(why); return false }

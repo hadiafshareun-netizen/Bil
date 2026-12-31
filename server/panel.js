@@ -49,6 +49,7 @@ nav button.on,.bar{background:linear-gradient(90deg,var(--a),var(--b))}
 <label><input type=checkbox id=tcalls style="width:auto"> ویس فعال</label><br><small>حداکثر طول هر ویس (ثانیه، ۳ تا ۱۵)</small><input id=tsec type=number min=3 max=15>
 <label><input type=checkbox id=tcu style="width:auto" onchange="talkLock()"> ویس رایگان نامحدود</label><br><small>تعداد بازی با ویس رایگان در هر روز</small><input id=tcd type=number min=1>
 <label><input type=checkbox id=textra style="width:auto" onchange="talkLock()"> فروش ویس اضافه با سکه</label><br><small>حداکثر بازی اضافه با ویس در روز</small><input id=tmax type=number><small>قیمت ویس هر بازی اضافه (سکه)</small><input id=tprice type=number><hr>
+<label><input type=checkbox id=cex style="width:auto"> فروش پیام چت اضافه با سکه</label><br><small>فقط وقتی سقف روزانه‌ی چت محدود باشد</small><br><small>تعداد پیام هر بسته</small><input id=cpk type=number min=1><small>قیمت هر بسته (سکه)</small><input id=cpr type=number><small>حداکثر بسته در روز</small><input id=cmx type=number>
 <label><input type=checkbox id=tchat style="width:auto"> چت فعال</label><br>
 <label><input type=checkbox id=tdu style="width:auto" onchange="talkLock()"> پیام روزانه نامحدود</label><br><small>سقف پیام هر نفر در روز</small><input id=tdd type=number min=1>
 <label><input type=checkbox id=tgu style="width:auto" onchange="talkLock()"> پیام در هر بازی نامحدود</label><br><small>سقف پیام هر نفر در هر بازی</small><input id=tgg type=number min=1>
@@ -136,8 +137,8 @@ btn('اصلاح برد',()=>ask('wins','تعداد برد (برد هفته و م
 if(p.flag)btn('رفع نشان مشکوک',()=>act(p.code,'clear'));list.append(d)}}count()}
 async function toggle(){const v=!D.cfg.maint;if(await ui(v?'بازی آنلاین بسته شود؟':'بازی آنلاین باز شود؟'))act('','maint',v)}
 function talkLock(){tcd.disabled=tcu.checked;textra.disabled=tcu.checked;tmax.disabled=tprice.disabled=tcu.checked||!textra.checked;tdd.disabled=tdu.checked;tgg.disabled=tgu.checked}
-async function saveTalk(){if((!tcu.checked&&!(tcd.value>0))||(!tdu.checked&&!(tdd.value>0))||(!tgu.checked&&!(tgg.value>0)))return toast('عدد سقف را بنویسید یا نامحدود را بزنید',true);await act('','talk',{chat:tchat.checked,chatDaily:tdu.checked?0:tdd.value,chatGame:tgu.checked?0:tgg.value,calls:tcalls.checked,sec:tsec.value,callDaily:tcu.checked?0:tcd.value,extra:textra.checked,extraMax:tmax.value,price:tprice.value});toast('ذخیره شد')}
-function talkForm(){const t=D.cfg.talk;tcalls.checked=t.calls;tsec.value=t.sec||10;tcu.checked=!t.callDaily;tcd.value=t.callDaily||'';textra.checked=t.extra;tmax.value=t.extraMax;tprice.value=t.price;tchat.checked=t.chat;tdu.checked=!t.chatDaily;tdd.value=t.chatDaily||'';tgu.checked=!t.chatGame;tgg.value=t.chatGame||'';talkLock()}
+async function saveTalk(){if((!tcu.checked&&!(tcd.value>0))||(!tdu.checked&&!(tdd.value>0))||(!tgu.checked&&!(tgg.value>0)))return toast('عدد سقف را بنویسید یا نامحدود را بزنید',true);await act('','talk',{chat:tchat.checked,chatDaily:tdu.checked?0:tdd.value,chatGame:tgu.checked?0:tgg.value,calls:tcalls.checked,sec:tsec.value,callDaily:tcu.checked?0:tcd.value,extra:textra.checked,extraMax:tmax.value,price:tprice.value,chatExtra:cex.checked,chatPack:cpk.value,chatPrice:cpr.value,chatMax:cmx.value});toast('ذخیره شد')}
+function talkForm(){const t=D.cfg.talk;tcalls.checked=t.calls;tsec.value=t.sec||10;tcu.checked=!t.callDaily;tcd.value=t.callDaily||'';textra.checked=t.extra;tmax.value=t.extraMax;tprice.value=t.price;cex.checked=!!t.chatExtra;cpk.value=t.chatPack||10;cpr.value=t.chatPrice??100;cmx.value=t.chatMax??3;tchat.checked=t.chat;tdu.checked=!t.chatDaily;tdd.value=t.chatDaily||'';tgu.checked=!t.chatGame;tgg.value=t.chatGame||'';talkLock()}
 function tools(){talkForm();mb.textContent=D.cfg.maint?'روشن است — خاموش کن':'خاموش است — روشن کن';mb.className=D.cfg.maint?'no':'ok';words.value=D.cfg.words.join('، ');
 log.textContent='گزارش کارهای مدیر';const N={gift:'هدیه',giftall:'هدیه همگانی',ban:'مسدودی',wins:'اصلاح برد',note:'یادداشت',name:'تغییر نام',kick:'قطع اتصال',clear:'رفع نشان',maint:'تعمیرات',words:'کلمات ممنوع',talk:'ویس و چت',top:'جایزه برترین‌ها',restore:'بازیابی',newsedit:'ویرایش اعلان',newsdel:'حذف اعلان',attend:'حاضری',chsave:'چالش',chdel:'حذف چالش',tpsave:'قالب',tpdel:'حذف قالب',take:'کسر سکه',rsave:'رویداد رقابتی',rdel:'حذف رویداد',rend:'پایان رویداد',shop:'قیمت‌ها'};
 for(const l of D.log.slice(0,30))log.append(el('div',when(l.t)+' • '+N[l.action]+' '+l.code+' '+l.value))}
@@ -213,9 +214,24 @@ function coinReport(box){const days=Object.entries(D.flow||{}).sort().slice(-ran
 const all=(list)=>list.reduce((s,[k])=>s+tot(k),0),lab=days.map(([d])=>new Date(d.slice(3)).toLocaleDateString('fa-IR',{month:'numeric',day:'numeric'}));
 box('🟨 کارت طلایی موجود: '+fa(D.players.reduce((s,p)=>s+(p.cards||0),0)));
 box('🔥 سکه‌ی نابودشده با کارمزد: '+fa(tot('cut')));
+const sumDay=(list,d)=>list.reduce((s,[k])=>s+(d[k]||0),0);
+box('⚖️ سکه‌ی اضافه و کم‌شده در یک نمودار').append(chart2('both',lab,days.map(([,d])=>sumDay(IN,d)),days.map(([,d])=>sumDay(OUT,d))));
 for(const [id,name,list,col] of [['in','➕ سکه‌ی اضافه‌شده',IN,'#2ee59d'],['out','➖ سکه‌ی کم‌شده',OUT,'#ff8fa3']]){
 box(name+' از هر منبع • جمع: '+fa(all(list))).append(chart(id+'k',list.map(x=>x[1]),list.map(([k])=>tot(k)),col));
 box(name+' روزانه').append(chart(id+'d',lab,days.map(([,d])=>list.reduce((s,[k])=>s+(d[k]||0),0)),col))}}
+function chart2(id,labels,A,B){const w=el('div',''),sel=el('select',''),box=el('div',''),C=['#2ee59d','#ff8fa3'],N=['اضافه‌شده','کم‌شده'];
+for(const [v,n] of KINDS){const o=el('option','نمودار '+n);o.value=v;sel.append(o)}
+try{sel.value=localStorage['ch_'+id]||'bar'}catch(e){}
+const S=[A,B],n=labels.length,top=Math.max(1,...A,...B),sum=S.map(a=>a.reduce((x,y)=>x+y,0)),fa=v=>v.toLocaleString('fa-IR');
+function draw(){const t=sel.value,W=320/(n||1),Y=v=>140-v/top*130;let s='';box.innerHTML='';
+if(!(sum[0]+sum[1])){box.textContent='هنوز داده‌ای ثبت نشده';return}
+S.forEach((a,k)=>{if(t==='bar'||t==='cyl')a.forEach((v,i)=>{const b=W*.4,x=i*W+W*.1+k*b,y=Y(v);s+='<rect x="'+x+'" y="'+y+'" width="'+b+'" height="'+(140-y)+'" fill="'+C[k]+'"/>';if(t==='cyl'&&v)s+='<rect x="'+(x+b*.6)+'" y="'+y+'" width="'+b*.4+'" height="'+(140-y)+'" fill="#0004"/><ellipse cx="'+(x+b/2)+'" cy="'+y+'" rx="'+b/2+'" ry="'+Math.min(4,b/4)+'" fill="'+C[k]+'" stroke="#fff8"/>'});
+if(t==='line'||t==='area'){const pts=a.map((v,i)=>(i*W+W/2)+','+Y(v)).join(' ');if(t==='area')s+='<polygon points="'+W/2+',140 '+pts+' '+(320-W/2)+',140" fill="'+C[k]+'" opacity=".3"/>';s+='<polyline points="'+pts+'" fill="none" stroke="'+C[k]+'" stroke-width="2.5"/>';a.forEach((v,i)=>s+='<circle cx="'+(i*W+W/2)+'" cy="'+Y(v)+'" r="2.5" fill="'+C[k]+'"/>')}});
+if(t==='pie'){let at=0;sum.forEach((v,k)=>{const q=v/(sum[0]+sum[1])*100;s+='<circle cx="160" cy="80" r="40" fill="none" stroke="'+C[k]+'" stroke-width="70" pathLength="100" stroke-dasharray="'+q+' '+(100-q)+'" stroke-dashoffset="'+(-at)+'"/>';at+=q})}
+if(t!=='hbar')box.innerHTML='<svg viewBox="0 0 320 160" style="width:100%;direction:ltr;margin-top:8px">'+s+'</svg>';
+N.forEach((m,k)=>{const r=el('div','● '+m+': '+fa(sum[k]));r.style.color=C[k];box.append(r)});
+labels.forEach((l,i)=>{if(n>12&&!A[i]&&!B[i])return;const r=el('div',l+': +'+fa(A[i])+' / −'+fa(B[i]));r.style.fontSize='12px';if(t==='hbar')S.forEach((a,k)=>{const h=el('div','');h.style.cssText='height:9px;border-radius:5px;margin:2px 0;background:'+C[k]+';width:'+a[i]/top*100+'%';r.append(h)});box.append(r)})}
+sel.onchange=()=>{try{localStorage['ch_'+id]=sel.value}catch(e){}draw()};draw();w.append(sel,box);return w}
 function line(a,col){col=col||'#ffd166';const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg'),have=a.filter(v=>v!=null),w=document.createElement('div');
 if(!have.length){w.textContent='هنوز داده‌ای برای این بازه ثبت نشده';return w}
 const top=Math.max(1,...have),fa=v=>Math.round(v).toLocaleString('fa-IR'),date=i=>new Date(Date.now()-(a.length-1-i)*864e5).toLocaleDateString('fa-IR',{month:'short',day:'numeric'});
