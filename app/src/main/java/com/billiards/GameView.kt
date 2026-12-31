@@ -119,6 +119,12 @@ class GameView(
     /** ۰ = خاموش ، ۱ = در حال زنگ زدن ، ۲ = وصل */
     var callState = 0
     var micMuted = false
+    var deaf = false
+    var peerMuted = false
+    @Volatile var recording = false
+    var onTalk: ((Boolean) -> Unit)? = null
+    private val talkRect = RectF()
+    private var talking = false
     var onCallTap: (() -> Unit)? = null
     var onMuteTap: (() -> Unit)? = null
     var onTypeChat: (() -> Unit)? = null
@@ -221,6 +227,8 @@ class GameView(
         fsL = chL; fsR = chR
         fsT = min(chB + wgR * 0.14f, h - bot - wgR * 0.5f - 4f)
         fsB = fsT + wgR * 0.5f
+        val u = min(wgR * 0.8f, (h - bot - chB) / 5.2f)
+        fsT = chB + u * 0.15f; fsB = fsT + u * 0.95f
     }
 
     private fun buildArt() {
@@ -608,11 +616,18 @@ class GameView(
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) chatOpen = false
             return true
         }
+        if (mode == 1 && e.actionMasked == MotionEvent.ACTION_DOWN && talkRect.contains(e.x, e.y)) {
+            talking = true; onTalk?.invoke(true); return true
+        }
+        if (talking) {
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) { talking = false; onTalk?.invoke(false) }
+            return true
+        }
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             callDown = when {
                 callRect.contains(e.x, e.y) -> 1
                 exitRect.contains(e.x, e.y) -> 3
-                callState == 2 && muteRect.contains(e.x, e.y) -> 2
+                mode == 1 && muteRect.contains(e.x, e.y) -> 2
                 else -> 0
             }
             if (callDown != 0) return true
@@ -1229,6 +1244,21 @@ class GameView(
             c.drawLine(cx, cy, cx, cy - sy * k * d, p)
         }
         fitText(c, if (full) "حالت عادی" else "تمام صفحه", (ix + fsR) / 2 + bh * 0.2f, iy, (fsR - ix) - bh * 0.7f, bh * 0.4f, Color.WHITE)
+        if (mode == 1) drawTalk(c, bh)
+    }
+
+    private fun drawTalk(c: Canvas, fh: Float) {
+        val u = fh / 0.95f; val cx = (fsL + fsR) / 2; val wd = (fsR - fsL) * 0.92f
+        talkRect.set(fsL, fsB + u * 0.15f, fsR, fsB + u * 1.55f)
+        val col = if (peerMuted) 0x55B0BEC5 else if (recording) 0xFFFF5252.toInt() else 0xFF69F0AE.toInt()
+        panel(c, talkRect.left, talkRect.top, talkRect.right, talkRect.bottom, u * 0.35f, col)
+        fitText(c, if (peerMuted) "🎤 ویس بسته است" else if (recording) "⏺ رها کن تا برود" else "🎤 نگه دار و بگو",
+            cx, talkRect.centerY(), wd, u * 0.4f, if (peerMuted) 0x77FFFFFF else Color.WHITE)
+        muteRect.set(fsL, talkRect.bottom + u * 0.12f, fsR, talkRect.bottom + u * 0.92f)
+        panel(c, muteRect.left, muteRect.top, muteRect.right, muteRect.bottom, u * 0.25f, if (deaf) 0xFFFF5252.toInt() else 0xFF40C4FF.toInt())
+        fitText(c, if (deaf) "🔇 بی‌صدا: روشن" else "🔊 بی‌صدا: خاموش", cx, muteRect.centerY(), wd, u * 0.3f, Color.WHITE)
+        val tips = if (peerMuted) listOf("طرف مقابل نمی‌خواهد", "ویس دریافت کند") else listOf("نگه دار، حرف بزن، رها کن", "هر ویس تا ۱۰ ثانیه", "بی‌صدا: ویس نمی‌گیری")
+        for ((i, t) in tips.withIndex()) fitText(c, t, cx, muteRect.bottom + u * (0.3f + i * 0.33f), fsR - fsL, u * 0.24f, 0xDDFFFFFF.toInt())
     }
 
     private fun drawHud(c: Canvas) {
@@ -1304,18 +1334,6 @@ class GameView(
         exitRect.set(left - gap - bh, t, left - gap, t + bh)
         panel(c, exitRect.left, t, exitRect.right, t + bh, bh * 0.35f, 0xFFFF5252.toInt())
         fitText(c, "✕", exitRect.centerX(), exitRect.centerY(), bh * 0.7f, bh * 0.55f, Color.WHITE)
-        if (mode != 1) return
-        val bw = min(bh * 3.4f, room - gap * 3 - bh)
-        callRect.set(right + gap, t, right + gap + bw, t + bh)
-        muteRect.set(exitRect.left - gap - bw, t, exitRect.left - gap, t + bh)
-        val label = when (callState) { 1 -> "⏳ لغو تماس"; 2 -> "⛔ قطع تماس"; else -> "📞 تماس" }
-        val color = when (callState) { 1 -> 0xFFFFD54F.toInt(); 2 -> 0xFFFF5252.toInt(); else -> 0xFF69F0AE.toInt() }
-        panel(c, callRect.left, t, callRect.right, t + bh, bh * 0.35f, color)
-        fitText(c, label, callRect.centerX(), callRect.centerY(), bw * 0.86f, bh * 0.48f, Color.WHITE)
-        if (callState == 2) {
-            panel(c, muteRect.left, t, muteRect.right, t + bh, bh * 0.35f, if (micMuted) 0xFFFF5252.toInt() else 0xFF69F0AE.toInt())
-            fitText(c, if (micMuted) "🔇 میکروفون خاموش" else "🎤 میکروفون روشن", muteRect.centerX(), muteRect.centerY(), bw * 0.86f, bh * 0.44f, Color.WHITE)
-        }
     }
 
     private fun drawBanner(c: Canvas) {

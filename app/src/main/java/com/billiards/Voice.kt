@@ -1,150 +1,77 @@
 package com.billiards
 
-import android.annotation.SuppressLint
-import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
-import android.media.AudioFormat
-import android.media.AudioManager
-import android.media.AudioRecord
-import android.media.AudioTrack
-import android.media.MediaRecorder
-import android.media.audiofx.AcousticEchoCanceler
-import android.media.audiofx.NoiseSuppressor
-import android.os.Build
+import android.media.*
 import android.util.Base64
-import java.util.concurrent.LinkedBlockingDeque
-import java.util.concurrent.TimeUnit
 
-/**
- * صدای تماس داخل بازی. هر ۱۰۰ میلی‌ثانیه یک تکه‌ی فشرده (IMA ADPCM) می‌شود
- * و از همان مسیر پیام‌های بازی می‌رود؛ پس در بلوتوث به اینترنت و سرور نیاز ندارد.
- */
-class Voice(private val ctx: Context, private val send: (String) -> Unit) {
-    @Volatile var muted = false
-    @Volatile private var running = false
-    private val queue = LinkedBlockingDeque<ShortArray>()
-    private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+/** پیام صوتی: دکمه را نگه دار، حرف بزن، رها کن (حداکثر ۱۰ ثانیه) */
+class Voice(private val send: (String) -> Unit) {
+    @Volatile private var recording = false
+    private val got = StringBuilder()
 
-    @SuppressLint("MissingPermission")
-    fun start(): Boolean {
-        if (running) return true
-        val inMin = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val outMin = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (inMin <= 0 || outMin <= 0) return false
-        var rec: AudioRecord? = null
-        var track: AudioTrack? = null
-        try {
-            route(true)
-            rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(inMin, FRAME * 4))
-            if (rec.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException()
-            track = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setBufferSizeInBytes(maxOf(outMin, FRAME * 4))
-                .build()
-            rec.startRecording()
-            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IllegalStateException()
-            track.play()
-        } catch (e: Exception) {
-            rec?.release()
-            track?.release()
-            route(false)
-            return false
-        }
-        running = true
-        queue.clear()
-        capture(rec)
-        playback(track)
-        return true
-    }
-
-    private fun capture(rec: AudioRecord) = Thread {
-        val echo = if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId) else null
-        val noise = if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId) else null
-        echo?.enabled = true
-        noise?.enabled = true
-        val pcm = ShortArray(FRAME)
-        val codec = Adpcm()
-        var hang = 0
-        try {
-            while (running) {
+    fun record(done: () -> Unit) {
+        if (recording) return
+        val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (min <= 0) return
+        val rec = try {
+            AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, maxOf(min, FRAME * 4)).also { it.startRecording() }
+        } catch (e: Exception) { return }
+        recording = true
+        Thread {
+            val codec = Adpcm()
+            val packets = ArrayList<String>()
+            val pcm = ShortArray(FRAME)
+            while (recording && packets.size < 50) {
                 var n = 0
-                while (n < FRAME && running) {
-                    val r = rec.read(pcm, n, FRAME - n)
-                    if (r <= 0) break
-                    n += r
-                }
-                if (n < FRAME) { Thread.sleep(20); continue }
-                // سکوت فرستاده نمی‌شود تا حجم و مصرف سرور کم شود
-                var sum = 0.0
-                for (s in pcm) sum += s.toDouble() * s
-                if (Math.sqrt(sum / FRAME) > SILENCE) hang = 3 else if (hang > 0) hang--
-                if (!muted && hang > 0 && running)
-                    send("VOICE|D|" + Base64.encodeToString(codec.encode(pcm), Base64.NO_WRAP))
+                while (n < FRAME) { val r = rec.read(pcm, n, FRAME - n); if (r <= 0) break; n += r }
+                if (n < FRAME) break
+                packets.add(Base64.encodeToString(codec.encode(pcm), Base64.NO_WRAP))
             }
-        } catch (e: Exception) {
-        } finally {
-            echo?.release()
-            noise?.release()
+            recording = false
             try { rec.stop() } catch (e: Exception) { }
             rec.release()
-        }
-    }.start()
-
-    private fun playback(track: AudioTrack) = Thread {
-        try {
-            while (running) {
-                val f = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
-                track.write(f, 0, f.size)
+            // خیلی کوتاه‌ها فرستاده نمی‌شوند
+            if (packets.size >= 2) {
+                val parts = packets.chunked(12)
+                for ((i, c) in parts.withIndex()) send("VOICE|M|${if (i == parts.lastIndex) 1 else 0}|" + c.joinToString(","))
             }
-        } catch (e: Exception) {
-        } finally {
-            try { track.stop() } catch (e: Exception) { }
+            done()
+        }.start()
+    }
+
+    fun stop() { recording = false }
+
+    fun receive(last: Boolean, data: String, deaf: Boolean) {
+        if (got.length < 80_000) { if (got.isNotEmpty()) got.append(','); got.append(data) }
+        if (!last) return
+        val all = got.toString()
+        got.setLength(0)
+        if (!deaf) play(all)
+    }
+
+    private fun play(data: String) = Thread {
+        try {
+            val frames = data.split(',').map { Adpcm.decode(Base64.decode(it, Base64.DEFAULT)) }
+            val pcm = ShortArray(frames.sumOf { it.size })
+            var at = 0
+            for (f in frames) { f.copyInto(pcm, at); at += f.size }
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size * 2).build()
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            Thread.sleep(pcm.size * 1000L / RATE + 200)
             track.release()
-        }
+        } catch (e: Exception) { }
     }.start()
 
-    fun play(data: String) {
-        if (!running || data.length > 2000) return
-        val pcm = try { Adpcm.decode(Base64.decode(data, Base64.DEFAULT)) } catch (e: Exception) { return }
-        queue.offer(pcm)
-        while (queue.size > 6) queue.poll()   // تأخیر روی هم جمع نشود
-    }
+    private companion object { const val RATE = 8000; const val FRAME = 1600 }
+}
 
-    fun stop() {
-        if (!running) return
-        running = false
-        queue.clear()
-        route(false)
-    }
-
-    /** بلندگو، مگر این‌که هدفون وصل باشد */
-    @Suppress("DEPRECATION")
-    fun route(on: Boolean) {
-        try {
-            am.mode = if (on) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
-            if (Build.VERSION.SDK_INT >= 31) {
-                if (!on) { am.clearCommunicationDevice(); return }
-                val list = am.availableCommunicationDevices
-                val headset = list.firstOrNull {
-                    it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-                        it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-                }
-                (headset ?: list.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER })
-                    ?.let { am.setCommunicationDevice(it) }
-            } else {
-                am.isSpeakerphoneOn = on && !am.isWiredHeadsetOn
-            }
-        } catch (e: Exception) { }
-    }
-
-    /** هر تکه: ۲ بایت مقدار آغازین، ۱ بایت گام، بعد ۴ بیت برای هر نمونه */
+/** هر تکه: ۲ بایت مقدار آغازین، ۱ بایت گام، بعد ۴ بیت برای هر نمونه */
     class Adpcm {
         private var value = 0
         private var index = 0
@@ -203,10 +130,3 @@ class Voice(private val ctx: Context, private val send: (String) -> Unit) {
             }
         }
     }
-
-    companion object {
-        private const val RATE = 8000
-        private const val FRAME = 1600
-        private const val SILENCE = 300.0
-    }
-}
