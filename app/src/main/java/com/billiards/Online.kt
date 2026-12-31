@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 
 object Online {
     const val HOST = "mute-water-1601bil-server.www-adsl-1395.workers.dev"
-    private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().pingInterval(10, TimeUnit.SECONDS).build()
     private val main = Handler(Looper.getMainLooper())
     private var ws: WebSocket? = null
     /** حریف از بازی خارج شده است (نه قطع اینترنتِ خودمان) */

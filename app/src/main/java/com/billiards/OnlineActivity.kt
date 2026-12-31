@@ -37,9 +37,10 @@ class OnlineActivity : Activity() {
         super.onCreate(s)
         Ui.fullscreen(this)
         // هدیه‌ی یک‌باره تا بازیکن جدید بتواند وارد بازی آنلاین شود
-        if (!prefs.getBoolean("onlineGift", false))
+        if (!prefs.getBoolean("onlineGift", false)) {
             Flow.add(prefs, "bonus", 1000)
             prefs.edit().putBoolean("onlineGift", true).putInt("wallet", Profile.wallet(prefs) + 1000).apply()
+        }
         col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.layoutDirection = View.LAYOUT_DIRECTION_RTL

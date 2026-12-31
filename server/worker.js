@@ -237,7 +237,7 @@ export class Hub {
     await this.online('').json();
     await this.snapshot(true);
     const socks = this.state.getWebSockets().map(s => s.deserializeAttachment()), on = new Set([...this.seen.keys(), ...socks.map(a => a.guest)]);
-    const rooms = {}; for (const a of socks) { const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
+    const rooms = {}; for (const a of socks) { if (a.bell) continue; const k = a.room.split('-')[0]; rooms[k] ||= { play: 0, wait: 0 }; rooms[k][a.peer ? 'play' : 'wait']++; }
     const st = await db.list({ prefix: 'st:' }), days = Array.from({ length: 365 }, (_, i) => st.get('st:' + (day(Date.now()) - 364 + i)) || { games: 0, active: 0, born: 0 });
     const sales = [...(await db.list({ prefix: 'iap:' })).values()].sort((a, b) => b.t - a.t);
     const code = new Map(all.map(([id, u]) => [id.slice(2), u])), cfg = await this.cfg();

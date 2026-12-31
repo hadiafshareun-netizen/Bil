@@ -98,6 +98,7 @@ class GameView(
     private var fsL = 0f
     private var fsT = 0f
     private var fsR = 0f
+    private var talkU = 0f
     private var fsB = 0f
     private var fsDownIn = false
 
@@ -219,18 +220,16 @@ class GameView(
         wgR = min(h * 0.11f, max(margin * 0.42f, h * 0.06f)).coerceAtLeast(40f)
         wgX = if (margin >= wgR * 2.3f) w - margin / 2f else w - wgR * 1.3f - 12f
         wgY = top + availH * 0.04f + wgR * 1.35f
-        chL = wgX - wgR * 1.25f; chR = wgX + wgR * 1.25f
+        chL = wgX - wgR; chR = wgX + wgR
         chT = wgY + wgR * 1.25f + wgR * 0.14f
-        chB = chT + wgR * 1.45f
+        chB = chT + wgR * 1.1f
         pbW = min(max(w * 0.035f, 46f), 84f)
         pbX = if (tLeft >= pbW * 2.6f) tLeft / 2f - pbW / 2f else 12f
         pbT = top + h * 0.11f
         pbB = h - bot - h * 0.10f
-        fsL = chL; fsR = chR
-        fsT = min(chB + wgR * 0.14f, h - bot - wgR * 0.5f - 4f)
-        fsB = fsT + wgR * 0.5f
-        val u = min(wgR * 0.8f, (h - bot - chB) / 5.2f)
-        fsT = chB + u * 0.15f; fsB = fsT + u * 0.95f
+        fsL = wgX - wgR * 1.25f; fsR = wgX + wgR * 1.25f
+        talkU = min(wgR * 0.8f, (h - bot - chB) / 5.7f)
+        fsT = chB + talkU * 0.15f; fsB = fsT + talkU * 1.45f
     }
 
     private fun buildArt() {
@@ -315,6 +314,9 @@ class GameView(
         }
     }
 
+    /** وقتی برنامه در پس‌زمینه است، بازی آنلاین همچنان جلو می‌رود تا حریف منتظر نماند */
+    fun pump() = update()
+
     private fun update() {
         val now = System.nanoTime()
         var dt = (now - last) / 1e9f
@@ -374,7 +376,7 @@ class GameView(
                     if (msg != lastAimMsg && now - aimSample > 100_000_000L) {
                         aimSample = now; lastAimMsg = msg; aimOut.append("|$aDx|$aDy|$aPow")
                     }
-                    if (aimOut.isNotEmpty() && now - aimFlush > 1_000_000_000L) {
+                    if (aimOut.isNotEmpty() && now - aimFlush > 300_000_000L) {
                         aimFlush = now; BtLink.send("AIMS$aimOut"); aimOut.setLength(0)
                     }
                 }
@@ -1246,11 +1248,11 @@ class GameView(
             c.drawLine(cx, cy, cx, cy - sy * k * d, p)
         }
         fitText(c, if (full) "حالت عادی" else "تمام صفحه", (ix + fsR) / 2 + bh * 0.2f, iy, (fsR - ix) - bh * 0.7f, bh * 0.4f, Color.WHITE)
-        if (mode == 1) drawTalk(c, bh)
+        if (mode == 1) drawTalk(c)
     }
 
-    private fun drawTalk(c: Canvas, fh: Float) {
-        val u = fh / 0.95f; val cx = (fsL + fsR) / 2; val wd = (fsR - fsL) * 0.92f
+    private fun drawTalk(c: Canvas) {
+        val u = talkU; val cx = (fsL + fsR) / 2; val wd = (fsR - fsL) * 0.92f
         talkRect.set(fsL, fsB + u * 0.15f, fsR, fsB + u * 1.55f)
         val col = if (peerMuted) 0x55B0BEC5 else if (recording) 0xFFFF5252.toInt() else 0xFF69F0AE.toInt()
         panel(c, talkRect.left, talkRect.top, talkRect.right, talkRect.bottom, u * 0.35f, col)

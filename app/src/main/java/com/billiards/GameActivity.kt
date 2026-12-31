@@ -364,9 +364,23 @@ class GameActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = confirmExit()
 
+    private val pumpHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val pump = object : Runnable {
+        override fun run() {
+            view?.pump()
+            pumpHandler.postDelayed(this, 40)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        pumpHandler.removeCallbacks(pump)
+    }
+
     override fun onStop() {
         super.onStop()
         voice?.stop()
+        if (mode == 1 && !isFinishing) pumpHandler.post(pump)
     }
 
     @Suppress("DEPRECATION")
@@ -383,6 +397,7 @@ class GameActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        pumpHandler.removeCallbacks(pump)
         if (mode == 1) {
             BtLink.close()
             if (!Online.bothShot) Profile.refundPending(getSharedPreferences("b", MODE_PRIVATE))
