@@ -453,50 +453,85 @@ export class Hub {
     const showCount = (await this.cfg()).showCount !== false;
     return Response.json({ count: showCount ? count : 0, showCount, talk: 1, limits: (await this.cfg()).limits, rules: { ...(await this.cfg()).talk, ...(await this.cfg()).chatSet }, words: (await this.cfg()).words, msg, gift, cardGift, cards: (await this.cfg()).cards || {}, items, fees, gid, store: { ...pub, dyn: !!jwt }, pay: (await this.cfg()).pay });
   }
+  async gmail(guest) { return [...(await this.state.storage.list({ prefix: 'g:' })).values()].some(a => a.guest === guest); }
+  view(x, mine) {
+    const ended = !!x.end && x.end <= Date.now(), voted = mine !== undefined;
+    const open = x.results === 'always' || (x.results === 'voted' && (voted || ended)) || (x.results === 'ended' && ended);
+    return { id: x.id, q: x.q, desc: x.desc, type: x.type, opts: x.opts, min: x.min, max: x.max, end: x.end, ended, voted, mine: mine ?? '', gmail: x.gmail, n: x.n, results: open, counts: open ? x.counts : [], avg: open && x.n ? x.sum / x.n : 0 };
+  }
   async polls(guest) {
     const out = [];
-    for (const x of (await this.state.storage.get('polls')) || []) {
-      if (x.active === false) continue;
-      const voted = !!(await this.state.storage.get('v:' + x.id + ':' + guest));
-      out.push({ id: x.id, q: x.q, type: x.type, opts: x.opts, voted, n: x.n, counts: voted && x.show !== false ? x.counts : [] });
-    }
+    for (const x of (await this.state.storage.get('polls')) || []) if (x.active !== false) out.push(this.view(x, await this.state.storage.get('v:' + x.id + ':' + guest)));
     return out;
   }
   async vote(q) {
     const db = this.state.storage, guest = q.get('guest') || '', all = (await db.get('polls')) || [], x = all.find(p => p.id === q.get('id'));
-    if (!x || x.active === false || !(await db.get('p:' + guest))) return new Response('bad', { status: 400 });
+    const no = why => Response.json({ error: why });
+    if (!x || x.active === false || !(await db.get('p:' + guest))) return no('این نظرسنجی در دسترس نیست');
+    if (x.end && x.end <= Date.now()) return no('مهلت رأی‌گیری تمام شده');
+    if (x.gmail && !(await this.gmail(guest))) return no('برای رأی دادن باید با جیمیل وارد شوید');
     const k = 'v:' + x.id + ':' + guest;
-    if (await db.get(k)) return Response.json({ ok: true });
-    const a = String(q.get('a') || '').slice(0, 300);
-    if (x.type === 'text') { if (!a.trim()) return new Response('bad', { status: 400 }); x.texts = [a.trim(), ...x.texts].slice(0, 200); }
-    else {
+    // هر کاربر فقط یک بار
+    if ((await db.get(k)) !== undefined) return no('قبلاً رأی داده‌اید');
+    let a = String(q.get('a') || '').trim().slice(0, 300);
+    if (x.type === 'text') { if (!a) return no('متنی ننوشته‌اید'); x.texts = [a, ...x.texts].slice(0, 200); }
+    else if (x.type === 'number') {
+      const v = Number(a);
+      if (!a || !Number.isInteger(v) || v < x.min || v > x.max) return no('عدد نامعتبر');
+      x.sum += v;
+    } else {
       const pick = [...new Set(a.split(',').map(Number))].filter(i => Number.isInteger(i) && i >= 0 && i < x.opts.length);
-      if (!pick.length || (x.type !== 'multi' && pick.length > 1)) return new Response('bad', { status: 400 });
-      for (const i of pick) x.counts[i]++;
+      if (x.type === 'multi' ? pick.length < x.min || pick.length > x.max : pick.length !== 1) return no('تعداد انتخاب درست نیست');
+      for (const i of pick) { x.counts[i]++; if (x.type === 'stars') x.sum += i + 1; }
+      a = pick.join(',');
     }
     x.n++;
-    await db.put('polls', all); await db.put(k, 1);
-    return Response.json({ ok: true, n: x.n, counts: x.show !== false ? x.counts : [] });
+    await db.put('polls', all); await db.put(k, a);
+    return Response.json({ poll: this.view(x, a) });
+  }
+  async wipeVotes(id) { for (const k of (await this.state.storage.list({ prefix: 'v:' + id + ':' })).keys()) await this.state.storage.delete(k); }
+  // ساخت یا ویرایش؛ نوع نظرسنجی بعد از ساخت عوض نمی‌شود
+  shape(v, old) {
+    const types = ['single', 'multi', 'yesno', 'stars', 'emoji', 'text', 'number'], type = old?.type || (types.includes(v.type) ? v.type : 'single');
+    const int = (s, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(parseInt(s)) ? parseInt(s) : d));
+    const q = String(v.q || '').trim().slice(0, 200);
+    let opts = [...new Set((v.opts || []).map(s => String(s).trim().slice(0, 60)).filter(Boolean))].slice(0, 12), min = 1, max = 1;
+    if (type === 'yesno') opts = ['👍 بله', '👎 خیر'];
+    if (type === 'emoji') opts = ['😍', '🙂', '😐', '🙁'];
+    if (type === 'stars') { max = old ? old.max : int(v.max, 5, 3, 10); opts = Array.from({ length: max }, (_, i) => (i + 1) + ' ★'); }
+    if (type === 'number') { opts = []; min = old ? old.min : int(v.min, 0, -1000, 1000); max = old ? old.max : int(v.max, 10, min + 1, min + 1000); }
+    if (type === 'text') opts = [];
+    if (type === 'multi') { max = int(v.max, opts.length, 1, opts.length || 1); min = int(v.min, 1, 1, max); }
+    if (!q || (['single', 'multi'].includes(type) && opts.length < 2)) return null;
+    const hours = Number(v.hours);
+    return { type, q, desc: String(v.desc || '').trim().slice(0, 300), opts, min, max, gmail: !!v.gmail, results: ['voted', 'always', 'ended', 'never'].includes(v.results) ? v.results : 'voted',
+      end: v.hours === '' || v.hours == null ? old?.end || 0 : hours > 0 ? Date.now() + Math.min(8760, hours) * 36e5 : 0 };
   }
   async adminPoll(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
     const db = this.state.storage;
     let all = (await db.get('polls')) || [];
     if (req.method === 'POST') {
-      const v = await req.json();
-      if (v.del) all = all.filter(x => x.id !== v.del);
-      else if (v.id) { const x = all.find(y => y.id === v.id); if (x) { if ('active' in v) x.active = !!v.active; if ('show' in v) x.show = !!v.show; } }
-      else {
-        const type = ['single', 'multi', 'yesno', 'stars', 'emoji', 'text'].includes(v.type) ? v.type : 'single', q = String(v.q || '').trim().slice(0, 200);
-        const fixed = { yesno: ['👍 بله', '👎 خیر'], stars: ['★', '★★', '★★★', '★★★★', '★★★★★'], emoji: ['😍', '🙂', '😐', '🙁'], text: [] };
-        const opts = fixed[type] || String(v.opts || '').split('\n').map(s => s.trim().slice(0, 60)).filter(Boolean).slice(0, 8);
-        if (!q || (type !== 'text' && opts.length < 2)) return new Response('bad', { status: 400 });
-        all = [{ id: crypto.randomUUID().slice(0, 8), q, type, opts, counts: opts.map(() => 0), texts: [], n: 0, active: true, show: v.show !== false }, ...all].slice(0, 10);
-        const d = (await db.get('news')) || { news: [], week: '', month: '' };
-        d.news = [{ t: Date.now(), text: '📊 نظرسنجی تازه: ' + q }, ...d.news].slice(0, 20);
-        await db.put('news', d);
+      const v = await req.json(), x = all.find(y => y.id === v.id);
+      const d = (await db.get('news')) || { news: [], week: '', month: '' };
+      if (v.action === 'del') { all = all.filter(y => y !== x); d.news = d.news.filter(n => n.poll !== v.id); await this.wipeVotes(v.id); }
+      else if (v.action === 'reset' && x) { x.counts = x.opts.map(() => 0); x.texts = []; x.n = x.sum = 0; await this.wipeVotes(x.id); }
+      else if (v.action === 'active' && x) x.active = x.active === false;
+      else if (v.action === 'close' && x) x.end = x.end && x.end <= Date.now() ? 0 : Date.now();
+      else if (v.action === 'save') {
+        const s = this.shape(v, x);
+        if (!s) return new Response('bad', { status: 400 });
+        if (x) {
+          s.counts = s.opts.map(o => x.counts[x.opts.indexOf(o)] || 0);
+          Object.assign(x, s);
+          for (const n of d.news) if (n.poll === x.id) n.text = '📊 نظرسنجی: ' + s.q;
+        } else {
+          const id = crypto.randomUUID().slice(0, 8);
+          all = [{ id, ...s, counts: s.opts.map(() => 0), texts: [], n: 0, sum: 0, active: true }, ...all].slice(0, 10);
+          if (v.announce) d.news = [{ t: Date.now(), poll: id, text: '📊 نظرسنجی تازه: ' + s.q }, ...d.news].slice(0, 20);
+        }
       }
-      await db.put('polls', all);
+      await db.put('news', d); await db.put('polls', all);
     }
     return Response.json({ polls: all });
   }
