@@ -108,6 +108,16 @@ class GameView(
     private var chR = 0f
     private var chB = 0f
     private var chatOpen = false
+
+    // چیدمان دلخواه: ۰ قدرت، ۱ چرخش، ۲ گفتگو، ۳ تمام صفحه
+    var editHud = false
+    private val hudStore = context.getSharedPreferences("b", 0)
+    private val hud = HashMap<String, FloatArray>()
+    private var sel = 2
+    private var dragX = 0f
+    private var dragY = 0f
+    private var dragging = false
+    private val editButtons = Array(5) { android.graphics.RectF() }
     private var chatDownIn = false
     private val chatMsg = arrayOf("", "")
     private val chatUntil = longArrayOf(0L, 0L)
@@ -608,7 +618,96 @@ class GameView(
         if (game.placeCue(lx, ty) && mode == 1) sendThrottled("PLACE|${cue.x}|${cue.y}")
     }
 
+    private fun hudKey(i: Int) = "hud" + (if (full) "F" else "N") + i
+
+    // جابه‌جایی (نسبت به اندازه‌ی صفحه) و بزرگ‌نمایی
+    private fun place(i: Int): FloatArray = hud.getOrPut(hudKey(i)) {
+        val v = hudStore.getString(hudKey(i), null)?.split(",")?.mapNotNull { it.toFloatOrNull() }
+        if (v != null && v.size == 3) v.toFloatArray() else floatArrayOf(0f, 0f, 1f)
+    }
+
+    private fun base(i: Int): android.graphics.RectF = when (i) {
+        0 -> android.graphics.RectF(pbX - pbW * 0.6f, pbT - height * 0.08f, pbX + pbW * 1.6f, pbB + height * 0.08f)
+        1 -> android.graphics.RectF(wgX - wgR * 1.25f, wgY - wgR * 1.35f, wgX + wgR * 1.25f, wgY + wgR * 1.25f)
+        2 -> android.graphics.RectF(chL, chT, chR, chB)
+        else -> android.graphics.RectF(fsL, fsT, fsR, if (mode == 1) fsB + talkU * 2.5f else fsB)
+    }
+
+    private fun shown(i: Int): android.graphics.RectF {
+        val b = base(i); val p = place(i)
+        val cx = b.centerX() + p[0] * width; val cy = b.centerY() + p[1] * height
+        val hw = b.width() * p[2] / 2; val hh = b.height() * p[2] / 2
+        return android.graphics.RectF(cx - hw, cy - hh, cx + hw, cy + hh)
+    }
+
+    // نقطه‌ی لمس را به مختصات اصلی دکمه برمی‌گرداند
+    private fun mx(i: Int, x: Float) = base(i).centerX().let { it + (x - it - place(i)[0] * width) / place(i)[2] }
+    private fun my(i: Int, y: Float) = base(i).centerY().let { it + (y - it - place(i)[1] * height) / place(i)[2] }
+
+    private inline fun moved(c: Canvas, i: Int, draw: () -> Unit) {
+        val b = base(i); val p = place(i)
+        c.save()
+        c.translate(p[0] * width, p[1] * height)
+        c.scale(p[2], p[2], b.centerX(), b.centerY())
+        draw()
+        c.restore()
+    }
+
+    private fun save(i: Int) = hudStore.edit().putString(hudKey(i), place(i).joinToString(",")).apply()
+
+    private fun editTouch(e: MotionEvent) {
+        val x = e.x; val y = e.y
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val button = editButtons.indexOfFirst { it.contains(x, y) }
+                val p = place(sel)
+                when (button) {
+                    0 -> p[2] = (p[2] - 0.1f).coerceAtLeast(0.6f)
+                    1 -> p[2] = (p[2] + 0.1f).coerceAtMost(1.8f)
+                    2 -> for (i in 0..3) { place(i).let { it[0] = 0f; it[1] = 0f; it[2] = 1f }; save(i) }
+                    3 -> toggleFull()
+                    4 -> (context as? android.app.Activity)?.finish()
+                    else -> {
+                        val hit = (3 downTo 0).firstOrNull { shown(it).contains(x, y) } ?: return
+                        sel = hit; dragging = true; dragX = x; dragY = y
+                    }
+                }
+                if (button == 0 || button == 1) save(sel)
+            }
+            MotionEvent.ACTION_MOVE -> if (dragging) {
+                val p = place(sel); val b = base(sel)
+                p[0] = (p[0] + (x - dragX) / width).coerceIn(-b.centerX() / width, 1f - b.centerX() / width)
+                p[1] = (p[1] + (y - dragY) / height).coerceIn(-b.centerY() / height, 1f - b.centerY() / height)
+                dragX = x; dragY = y
+            }
+            else -> if (dragging) { dragging = false; save(sel) }
+        }
+    }
+
+    private fun drawEditor(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        for (i in 0..3) {
+            p.style = android.graphics.Paint.Style.STROKE
+            p.strokeWidth = if (i == sel) 8f else 3f
+            p.color = if (i == sel) 0xFFFFD54F.toInt() else 0xAAFFFFFF.toInt()
+            c.drawRoundRect(shown(i), 20f, 20f, p)
+        }
+        fitText(c, "دکمه را بگیر و بکش؛ با ＋ و － اندازه را تغییر بده", w / 2, h * 0.36f, w * 0.5f, h * 0.045f, Color.WHITE)
+        val names = arrayOf("－ کوچک‌تر", "＋ بزرگ‌تر", "پیش‌فرض", if (full) "چیدمان عادی" else "چیدمان تمام صفحه", "✔ تمام")
+        val bw = w * 0.115f; val gap = w * 0.008f; var left = (w - 5 * bw - 4 * gap) / 2
+        for (i in 0..4) {
+            editButtons[i].set(left, h * 0.45f, left + bw, h * 0.56f)
+            p.style = android.graphics.Paint.Style.FILL
+            p.color = if (i == 4) 0xEE16A34A.toInt() else 0xEE1D4ED8.toInt()
+            c.drawRoundRect(editButtons[i], 24f, 24f, p)
+            fitText(c, names[i], left + bw / 2, h * 0.515f, bw * 0.9f, h * 0.04f, Color.WHITE)
+            left += bw + gap
+        }
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (editHud) { editTouch(e); invalidate(); return true }
         if (game.over) {
             if (e.actionMasked == MotionEvent.ACTION_UP) onExit?.invoke()
             return true
@@ -621,7 +720,7 @@ class GameView(
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) chatOpen = false
             return true
         }
-        if (mode == 1 && e.actionMasked == MotionEvent.ACTION_DOWN && talkRect.contains(e.x, e.y)) {
+        if (mode == 1 && e.actionMasked == MotionEvent.ACTION_DOWN && talkRect.contains(mx(3, e.x), my(3, e.y))) {
             talking = true; onTalk?.invoke(true); return true
         }
         if (talking) {
@@ -632,7 +731,7 @@ class GameView(
             callDown = when {
                 callRect.contains(e.x, e.y) -> 1
                 exitRect.contains(e.x, e.y) -> 3
-                mode == 1 && muteRect.contains(e.x, e.y) -> 2
+                mode == 1 && muteRect.contains(mx(3, e.x), my(3, e.y)) -> 2
                 else -> 0
             }
             if (callDown != 0) return true
@@ -640,13 +739,13 @@ class GameView(
         if (callDown != 0) {
             if (e.actionMasked == MotionEvent.ACTION_UP) {
                 if (callDown == 1 && callRect.contains(e.x, e.y)) onCallTap?.invoke()
-                if (callDown == 2 && muteRect.contains(e.x, e.y)) onMuteTap?.invoke()
+                if (callDown == 2 && muteRect.contains(mx(3, e.x), my(3, e.y))) onMuteTap?.invoke()
                 if (callDown == 3 && exitRect.contains(e.x, e.y)) onExitTap?.invoke()
                 callDown = 0
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) callDown = 0
             return true
         }
-        val inChat = e.x >= chL && e.x <= chR && e.y >= chT && e.y <= chB
+        val inChat = base(2).contains(mx(2, e.x), my(2, e.y))
         if (e.actionMasked == MotionEvent.ACTION_DOWN && inChat) { chatDownIn = true; return true }
         if (chatDownIn) {
             if (e.actionMasked == MotionEvent.ACTION_UP) {
@@ -655,7 +754,7 @@ class GameView(
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) chatDownIn = false
             return true
         }
-        val inFs = e.x >= fsL && e.x <= fsR && e.y >= fsT && e.y <= fsB
+        val inFs = mx(3, e.x) in fsL..fsR && my(3, e.y) in fsT..fsB
         if (e.actionMasked == MotionEvent.ACTION_DOWN && inFs) { fsDownIn = true; return true }
         if (fsDownIn) {
             if (e.actionMasked == MotionEvent.ACTION_UP) {
@@ -672,10 +771,10 @@ class GameView(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 consumed = false; spinDrag = false; powerDrag = false; dialOn = false
-                if (game.pro && !game.inHand && hypot(e.x - wgX, e.y - wgY) < wgR * 1.15f) {
-                    spinDrag = true; setSpin(e.x, e.y)
-                } else if (!game.inHand && inPowerZone(e.x, e.y)) {
-                    powerDrag = true; setPower(e.y)
+                if (game.pro && !game.inHand && hypot(mx(1, e.x) - wgX, my(1, e.y) - wgY) < wgR * 1.15f) {
+                    spinDrag = true; setSpin(mx(1, e.x), my(1, e.y))
+                } else if (!game.inHand && inPowerZone(mx(0, e.x), my(0, e.y))) {
+                    powerDrag = true; setPower(my(0, e.y))
                 } else if (needsCall() && nearestPocket(tx, ty, if (game.calledPocket == -1) 130f else 90f) >= 0) {
                     game.calledPocket = nearestPocket(tx, ty, 140f)
                     if (mode == 1) BtLink.send("CALL|${game.calledPocket}")
@@ -691,8 +790,8 @@ class GameView(
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (spinDrag) setSpin(e.x, e.y)
-                else if (powerDrag) setPower(e.y)
+                if (spinDrag) setSpin(mx(1, e.x), my(1, e.y))
+                else if (powerDrag) setPower(my(0, e.y))
                 else if (consumed) { }
                 else if (moveDrag) placeAt(tx, ty)
                 else if (game.inHand) placeAt(tx, ty)
@@ -731,7 +830,7 @@ class GameView(
 
     // ------------------------------------------------------------------ رسم
     override fun onDraw(c: Canvas) {
-        update()
+        if (!editHud) update()
         val bg = bgBmp
         if (bg != null) c.drawBitmap(bg, 0f, 0f, null) else c.drawColor(0xFF080C20.toInt())
         val tb = tableBmp
@@ -750,12 +849,13 @@ class GameView(
         }
         c.restore()
 
-        if (humanAim()) drawPower(c)
-        if (game.pro) drawSpinWidget(c)
+        if (editHud || humanAim()) moved(c, 0) { drawPower(c) }
+        if (editHud || game.pro) moved(c, 1) { drawSpinWidget(c) }
         drawHud(c)
         drawBanner(c)
         if (chatOpen) drawChatPanel(c)
         if (game.over) drawOver(c)
+        if (editHud) drawEditor(c)
         postInvalidateOnAnimation()
     }
 
@@ -1249,7 +1349,7 @@ class GameView(
             c.drawLine(cx, cy, cx, cy - sy * k * d, p)
         }
         fitText(c, if (full) "حالت عادی" else "تمام صفحه", (ix + fsR) / 2 + bh * 0.2f, iy, (fsR - ix) - bh * 0.7f, bh * 0.4f, Color.WHITE)
-        if (mode == 1) drawTalk(c)
+        if (mode == 1) moved(c, 3) { drawTalk(c) }
     }
 
     private fun drawTalk(c: Canvas) {
@@ -1311,8 +1411,8 @@ class GameView(
             val bch = h * 0.115f
             drawChatBubble(c, 0, cx - pw / 2, py + ph - bch, pw, bch)
             drawChatBubble(c, 1, cx - pw / 2, py + ph - bch, pw, bch)
-            drawChatBox(c)
-            drawFsButton(c)
+            moved(c, 2) { drawChatBox(c) }
+            moved(c, 3) { drawFsButton(c) }
             drawCallButtons(c, cx - pw / 2, cx + pw / 2, py, ph, (w - pw) / 2)
             return
         }
@@ -1338,8 +1438,8 @@ class GameView(
             fitText(c, t, cx, my + mh / 2, mw * 0.92f, mh * 0.46f, 0xFFFFE082.toInt())
         }
         drawBallBar(c)
-        drawChatBox(c)
-        drawFsButton(c)
+        moved(c, 2) { drawChatBox(c) }
+        moved(c, 3) { drawFsButton(c) }
         drawCallButtons(c, cx - pw / 2, cx + pw / 2, m, ph, (centerW - pw) / 2)
     }
 

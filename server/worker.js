@@ -321,6 +321,8 @@ export class Hub {
       await db.put('cfg', c); await this.settle();
     } else if (action === 'newsedit' || action === 'newsdel') {
       const d = (await db.get('news')) || { news: [] };
+      const poll = d.news.find(n => n.t === Number(code))?.poll;
+      if (action === 'newsdel' && poll) { await db.put('polls', ((await db.get('polls')) || []).filter(x => x.id !== poll)); await this.wipeVotes(poll); }
       d.news = action === 'newsdel' ? d.news.filter(n => n.t !== Number(code)) : d.news.map(n => n.t === Number(code) ? { ...n, text: String(value).slice(0, 500) } : n);
       await db.put('news', d);
     } else if (['attend', 'chsave', 'chdel', 'tpsave', 'tpdel'].includes(action)) {

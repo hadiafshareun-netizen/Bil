@@ -31,6 +31,7 @@ class GameActivity : Activity() {
     private var chatLog: TextView? = null
     private val history = ArrayList<String>()
     private var chatsInGame = 0
+    private var chatDialog: android.app.Dialog? = null
     private val store by lazy { getSharedPreferences("b", MODE_PRIVATE) }
     private var afterMic: ((Boolean) -> Unit)? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -81,6 +82,7 @@ class GameActivity : Activity() {
         v.onExit = { finish() }
         view = v
         v.onExitTap = { confirmExit() }
+        v.editHud = intent.getBooleanExtra("editHud", false)
         v.onChatLine = { mine, t -> addLine(mine, t) }
         if (mode == 1) {
             voice = Voice { BtLink.send(it) }
@@ -287,6 +289,7 @@ class GameActivity : Activity() {
         Talk.add(store, "chatsUsed")
         v.sendText(t)
         addLine(true, t)
+        chatDialog?.dismiss()
         return true
     }
 
@@ -343,7 +346,8 @@ class GameActivity : Activity() {
         box.addView(line)
         val d = Pop.show(this, "💬 گفتگو", box, buttons = listOf(
             Triple(if (v.hideOpp) "نمایش پیام حریف" else "بی‌صدا کردن حریف", intArrayOf(0xEE60A5FA.toInt(), 0xEE1D4ED8.toInt()), { v.hideOpp = !v.hideOpp })), x = true)
-        d.setOnDismissListener { chatLog = null; Ui.fullscreen(this) }
+        d.setOnDismissListener { chatLog = null; chatDialog = null; Ui.fullscreen(this) }
+        chatDialog = d
         chatLog = log
         log.text = history.joinToString("\n")
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }

@@ -62,6 +62,12 @@ class SettingsActivity : Activity() {
             prefs.edit().putBoolean("vibe", on).apply()
         }, LinearLayout.LayoutParams(-1, d(52)))
 
+        val cLayout = card("چیدمان دکمه‌های بازی")
+        val edit = android.widget.Button(this)
+        edit.text = "تغییر جا و اندازه‌ی دکمه‌ها"
+        edit.setOnClickListener { startActivity(android.content.Intent(this, GameActivity::class.java).putExtra("editHud", true)) }
+        cLayout.addView(edit, LinearLayout.LayoutParams(-1, d(52)))
+
         val c1b = card("صدای توپ‌ها")
         val packRow = LinearLayout(this)
         packRow.orientation = LinearLayout.VERTICAL
