@@ -90,7 +90,6 @@ class GameActivity : Activity() {
             v.onTypeChat = { typeChat() }
             v.onVoice = { onVoice(it) }
         }
-        v.onFeedback = { t -> if (vibrate) vib(if (t == 1) 30L else 120L) }
         // ورودی فقط برای یک دست است؛ برنده جایزه را می‌گیرد، بازنده هیچ
         val fee = intent.getIntExtra("fee", 0)
         var settled = false

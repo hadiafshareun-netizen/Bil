@@ -27,6 +27,7 @@ class MainActivity : Activity() {
         Assets.init(this)
 
         // ذخیره متن خطا برای نمایش در اجرای بعدی (اگر برنامه بسته شد)
+        Maint.install(this)
         val old = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try { prefs.edit().putString("crash", Log.getStackTraceString(e)).commit() } catch (x: Exception) { }

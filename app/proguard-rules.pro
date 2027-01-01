@@ -1,0 +1,5 @@
+-keepattributes SourceFile,LineNumberTable,Signature,*Annotation*,InnerClasses
+-keep class ir.cafebazaar.** { *; }
+-keep class com.farsitel.bazaar.** { *; }
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }

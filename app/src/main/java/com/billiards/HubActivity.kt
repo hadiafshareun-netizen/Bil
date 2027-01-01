@@ -292,12 +292,53 @@ class HubActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun poll(x: org.json.JSONObject) {
+        val box = android.widget.LinearLayout(this)
+        box.orientation = android.widget.LinearLayout.VERTICAL
+        box.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+        box.setPadding(32, 24, 32, 24)
+        box.background = android.graphics.drawable.GradientDrawable().apply { setColor(0x33FFFFFF); cornerRadius = 36f; setStroke(2, 0x66FFFFFF) }
+        fun text(t: String) = android.widget.TextView(this).also { it.text = t; it.textSize = 16f; it.setTextColor(-1); box.addView(it) }
+        fun button(t: String, run: () -> Unit) = android.widget.Button(this).also { it.text = t; it.isAllCaps = false; it.setOnClickListener { run() }; box.addView(it) }
+        val type = x.getString("type")
+        val opts = x.getJSONArray("opts")
+        fun send(answer: String) {
+            Online.call("/vote?guest=${guest()}&id=${x.getString("id")}&a=${android.net.Uri.encode(answer)}", null, null) { j, _ ->
+                if (j == null) android.widget.Toast.makeText(this, "ثبت نشد؛ دوباره تلاش کن", android.widget.Toast.LENGTH_SHORT).show()
+                else { box.removeAllViews(); text("✅ رأی شما ثبت شد. سپاس!") }
+            }
+        }
+        text("📊 " + x.getString("q"))
+        if (x.getBoolean("voted")) {
+            val counts = x.getJSONArray("counts")
+            val n = x.getInt("n").coerceAtLeast(1)
+            for (i in 0 until opts.length()) text("${opts.getString(i)}  —  ${counts.optInt(i) * 100 / n}٪")
+            text("✅ رأی داده‌ای")
+        } else if (type == "text") {
+            val input = android.widget.EditText(this)
+            input.setTextColor(-1)
+            input.hint = "نظر شما"
+            input.setHintTextColor(0x99FFFFFF.toInt())
+            box.addView(input)
+            button("ارسال") { if (input.text.isNotBlank()) send(input.text.toString().take(300)) }
+        } else if (type == "multi") {
+            val checks = (0 until opts.length()).map { i -> android.widget.CheckBox(this).also { it.text = opts.getString(i); it.setTextColor(-1); box.addView(it) } }
+            button("ثبت رأی") {
+                val picked = checks.indices.filter { checks[it].isChecked }
+                if (picked.isNotEmpty()) send(picked.joinToString(","))
+            }
+        } else for (i in 0 until opts.length()) button(opts.getString(i)) { send(i.toString()) }
+        list.addView(box, android.widget.LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 24 })
+    }
+
     private fun news(tab: String) {
         load("/news?guest=${guest()}") { j ->
             if (tab == "events") {
                 EventsUi(this, list).show(j)
             } else {
                 val a = j.getJSONArray("news")
+                val polls = j.optJSONArray("polls")
+                for (i in 0 until (polls?.length() ?: 0)) poll(polls!!.getJSONObject(i))
                 if (a.length() == 0) line("اعلانی نیست")
                 else prefs.edit().putLong("newsSeen", a.getJSONObject(0).getLong("t")).apply()
                 for (i in 0 until a.length()) notice(a.getJSONObject(i).getString("text"))

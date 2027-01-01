@@ -73,13 +73,13 @@ export class Hub {
     const today = u.claim === day(now), streak = today || u.claim === day(now) - 1 ? u.streak || 0 : 0;
     const attend = c.attend.on ? { rewards: c.attend.rewards, done: today ? (streak - 1) % 7 + 1 : streak % 7, today } : null;
     const races = c.races.filter(r => !r.paid).map(r => ({ id: r.id, join: !!r.join, joined: !!r.joined?.includes(guest), wait: !!r.wait, closed: !!r.closed, count: (r.joined || []).length, min: r.minPlayers || 0, startIn: Math.max(0, Math.ceil(((r.start || 0) - now) / 36e5)), costCoins: r.costCoins || 0, costCards: r.costCards || 0, title: r.title, minFee: r.minFee, rules: r.rules, prizes: r.prizes, cardPrizes: r.cardPrizes || r.prizes.map(() => r.cards || 0), have: u.ev?.[r.id] || 0, left: Math.max(0, Math.ceil((r.end - now) / 36e5)) }));
-    return Response.json({ races, challenges, attend, news: d.news.filter(n => n.t <= now), week: d.week, month: d.month, weekLeft: left(weekKey), monthLeft: left(monthKey) });
+    return Response.json({ races, challenges, attend, news: d.news.filter(n => n.t <= now), polls: await this.polls(guest), week: d.week, month: d.month, weekLeft: left(weekKey), monthLeft: left(monthKey) });
   }
   admin(req) {
     const key = this.env.ADMIN_KEY;
     return !!key && key.length >= 16 && req.headers.get('Authorization') === 'Bearer ' + key;
   }
-  async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], limits: { online: -1, robot: -1, bt: -1 }, fees: [250, 500, 1000], pay: { cut: 20, fcut: 20, robot: 0, bt: 0, cap: 10 }, prices: {}, ...(await this.state.storage.get('cfg')) }; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { ...TALK, ...c.talk }; return c; }
+  async cfg() { const c = { maint: false, words: [], talk: {}, attend: { on: false, rewards: [50, 75, 100, 150, 200, 300, 500] }, challenges: [], races: [], templates: [], limits: { online: -1, robot: -1, bt: -1 }, fees: [250, 500, 1000], pay: { cut: 20, fcut: 20, robot: 0, bt: 0, cap: 10 }, prices: {}, ...(await this.state.storage.get('cfg')) }; if (c.mUntil && Date.now() >= c.mUntil) c.maint = false; c.gid ||= GOOGLE_WEB_ID; c.store = { ...STORE, ...c.store }; c.invite = { ...INVITE, ...c.invite }; c.talk = { ...TALK, ...c.talk }; return c; }
   async stat(field) {
     const k = 'st:' + day(Date.now()), d = (await this.state.storage.get(k)) || { games: 0, active: 0, born: 0 };
     d[field] = (d[field] || 0) + 1; await this.state.storage.put(k, d);
@@ -366,7 +366,7 @@ export class Hub {
       await db.put('cfg', c);
     } else if (action === 'maint' || action === 'words') {
       const c = await this.cfg();
-      if (action === 'maint') c.maint = !!value; else c.words = String(value).split(/[,،\n]/).map(w => w.trim().toLowerCase()).filter(Boolean).slice(0, 200);
+      if (action === 'maint') { c.maint = !!value?.on; const m = Math.min(10080, Number(value?.mins) || 0); c.mUntil = c.maint && m > 0 ? Date.now() + m * 6e4 : 0; c.mMsg = String(value?.msg || '').slice(0, 150); } else c.words = String(value).split(/[,،\n]/).map(w => w.trim().toLowerCase()).filter(Boolean).slice(0, 200);
       await db.put('cfg', c);
     } else if (action === 'top') {
       const f = code === 'month' ? 'month' : 'week', k = f === 'month' ? monthKey(now) : weekKey(now);
@@ -452,6 +452,51 @@ export class Hub {
     const { fees, gid = '', store } = await this.cfg(), { jwt, ...pub } = store;
     const showCount = (await this.cfg()).showCount !== false;
     return Response.json({ count: showCount ? count : 0, showCount, talk: 1, limits: (await this.cfg()).limits, rules: { ...(await this.cfg()).talk, ...(await this.cfg()).chatSet }, words: (await this.cfg()).words, msg, gift, cardGift, cards: (await this.cfg()).cards || {}, items, fees, gid, store: { ...pub, dyn: !!jwt }, pay: (await this.cfg()).pay });
+  }
+  async polls(guest) {
+    const out = [];
+    for (const x of (await this.state.storage.get('polls')) || []) {
+      const voted = !!(await this.state.storage.get('v:' + x.id + ':' + guest));
+      out.push({ id: x.id, q: x.q, type: x.type, opts: x.opts, voted, n: x.n, counts: voted ? x.counts : [] });
+    }
+    return out;
+  }
+  async vote(q) {
+    const db = this.state.storage, guest = q.get('guest') || '', all = (await db.get('polls')) || [], x = all.find(p => p.id === q.get('id'));
+    if (!x || !(await db.get('p:' + guest))) return new Response('bad', { status: 400 });
+    const k = 'v:' + x.id + ':' + guest;
+    if (await db.get(k)) return Response.json({ ok: true });
+    const a = String(q.get('a') || '').slice(0, 300);
+    if (x.type === 'text') { if (!a.trim()) return new Response('bad', { status: 400 }); x.texts = [a.trim(), ...x.texts].slice(0, 200); }
+    else {
+      const pick = [...new Set(a.split(',').map(Number))].filter(i => Number.isInteger(i) && i >= 0 && i < x.opts.length);
+      if (!pick.length || (x.type !== 'multi' && pick.length > 1)) return new Response('bad', { status: 400 });
+      for (const i of pick) x.counts[i]++;
+    }
+    x.n++;
+    await db.put('polls', all); await db.put(k, 1);
+    return Response.json({ ok: true });
+  }
+  async adminPoll(req) {
+    if (!this.admin(req)) return new Response('denied', { status: 401 });
+    const db = this.state.storage;
+    let all = (await db.get('polls')) || [];
+    if (req.method === 'POST') {
+      const v = await req.json();
+      if (v.del) all = all.filter(x => x.id !== v.del);
+      else {
+        const type = ['single', 'multi', 'yesno', 'stars', 'emoji', 'text'].includes(v.type) ? v.type : 'single', q = String(v.q || '').trim().slice(0, 200);
+        const fixed = { yesno: ['👍 بله', '👎 خیر'], stars: ['★', '★★', '★★★', '★★★★', '★★★★★'], emoji: ['😍', '🙂', '😐', '🙁'], text: [] };
+        const opts = fixed[type] || String(v.opts || '').split('\n').map(s => s.trim().slice(0, 60)).filter(Boolean).slice(0, 8);
+        if (!q || (type !== 'text' && opts.length < 2)) return new Response('bad', { status: 400 });
+        all = [{ id: crypto.randomUUID().slice(0, 8), q, type, opts, counts: opts.map(() => 0), texts: [], n: 0 }, ...all].slice(0, 10);
+        const d = (await db.get('news')) || { news: [], week: '', month: '' };
+        d.news = [{ t: Date.now(), text: '📊 نظرسنجی تازه: ' + q }, ...d.news].slice(0, 20);
+        await db.put('news', d);
+      }
+      await db.put('polls', all);
+    }
+    return Response.json({ polls: all });
   }
   async post(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -694,6 +739,9 @@ export class Hub {
     if (url.pathname === '/join') return this.join(url.searchParams);
     if (url.pathname === '/find') return this.find(url.searchParams.get('code'));
     if (url.pathname === '/news') return this.news(url.searchParams.get('guest') || '');
+    if (url.pathname === '/status') { const c = await this.cfg(); return Response.json({ maint: c.maint, left: c.mUntil ? Math.max(0, c.mUntil - Date.now()) : 0, msg: c.mMsg || '' }); }
+    if (url.pathname === '/vote') return this.vote(url.searchParams);
+    if (url.pathname === '/admin/poll') return this.adminPoll(req);
     if (url.pathname === '/admin/post' && req.method === 'POST') return this.post(req);
     if (url.pathname === '/admin/players') return this.players(req);
     if (url.pathname === '/admin/act' && req.method === 'POST') return this.act(req);

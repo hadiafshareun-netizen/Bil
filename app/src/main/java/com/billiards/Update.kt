@@ -14,6 +14,7 @@ import com.farsitel.bazaar.IUpdateCheckService
 object Update {
     fun link(c: Context) = "https://cafebazaar.ir/app/${c.packageName}"
     private var checked = false
+    private var dialog: AlertDialog? = null
 
     fun check(a: Activity) {
         if (checked) return
@@ -22,11 +23,10 @@ object Update {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                 // مقدار -1 یعنی به‌روزرسانی وجود ندارد
                 val latest = try { IUpdateCheckService.Stub.asInterface(binder).getVersionCode(app.packageName) } catch (e: Exception) { -1L }
-                checked = true
                 runCatching { app.unbindService(this) }
                 @Suppress("DEPRECATION")
                 val current = app.packageManager.getPackageInfo(app.packageName, 0).versionCode
-                if (latest > current && !a.isFinishing) show(a)
+                if (latest > current) { if (!a.isFinishing) show(a) } else checked = true
             }
             override fun onServiceDisconnected(name: ComponentName) {}
         }
@@ -35,15 +35,21 @@ object Update {
         runCatching { if (!app.bindService(intent, connection, Context.BIND_AUTO_CREATE)) app.unbindService(connection) }
     }
 
+    // به‌روزرسانی اجباری: پنجره بسته نمی‌شود
     private fun show(a: Activity) {
-        AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("🎱 نسخه‌ی تازه آماده است")
-            .setMessage("برای امکانات جدید و رفع ایرادها، بازی را از بازار به‌روز کنید.")
-            .setPositiveButton("به‌روزرسانی") { _, _ ->
-                val market = Intent(Intent.ACTION_VIEW, Uri.parse("bazaar://details?id=${a.packageName}")).setPackage("com.farsitel.bazaar")
-                runCatching { a.startActivity(market) }.onFailure { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link(a)))) }
-            }
-            .setNegativeButton("بعداً", null)
-            .show()
+        if (dialog?.isShowing == true && dialog?.ownerActivity === a) return
+        val d = AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("🎱 به‌روزرسانی لازم است")
+            .setMessage("نسخه‌ی تازه منتشر شده. برای ادامه، بازی را از بازار به‌روز کنید.")
+            .setCancelable(false)
+            .setPositiveButton("به‌روزرسانی", null)
+            .create()
+        d.setOwnerActivity(a)
+        d.show()
+        dialog = d
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val market = Intent(Intent.ACTION_VIEW, Uri.parse("bazaar://details?id=${a.packageName}")).setPackage("com.farsitel.bazaar")
+            runCatching { a.startActivity(market) }.onFailure { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link(a)))) } }
+        }
     }
 }

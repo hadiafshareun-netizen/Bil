@@ -24,17 +24,19 @@ object Sfx {
     class Pack(val name: String, val f1: Float, val f2: Float, val dec: Float, val nz: Float,
                val rf: Float, val rdec: Float, val rnz: Float, val cf: Float)
     val packs = arrayOf(
-        Pack("کلاسیک", 2600f, 4100f, 55f, 0.15f, 150f, 28f, 0.25f, 520f),
-        Pack("چوبی", 950f, 1700f, 80f, 0.10f, 105f, 32f, 0.20f, 380f),
-        Pack("شیشه‌ای", 3900f, 5600f, 38f, 0.05f, 230f, 24f, 0.10f, 1000f),
-        Pack("نرم", 620f, 980f, 95f, 0.04f, 85f, 36f, 0.08f, 300f),
-        Pack("تیز", 3200f, 6200f, 120f, 0.35f, 190f, 34f, 0.45f, 700f)
+        Pack("کلاسیک", 2100f, 3350f, 230f, 0.12f, 130f, 45f, 0.12f, 620f),
+        Pack("چوبی", 1150f, 1900f, 200f, 0.08f, 105f, 40f, 0.10f, 430f),
+        Pack("شیشه‌ای", 2900f, 4300f, 130f, 0.03f, 190f, 38f, 0.06f, 850f),
+        Pack("نرم", 850f, 1350f, 190f, 0.03f, 85f, 42f, 0.05f, 330f),
+        Pack("تیز", 2600f, 4700f, 280f, 0.20f, 160f, 50f, 0.20f, 750f)
     )
 
     private var pool: SoundPool? = null
     private val ids = IntArray(9)
     var enabled = true
-    private const val SR = 22050
+    private var settings: android.content.SharedPreferences? = null
+    private var vibrator: android.os.Vibrator? = null
+    private const val SR = 44100
     private var ready = false
 
     private fun wav(file: File, data: ShortArray) {
@@ -49,10 +51,16 @@ object Sfx {
         out.close()
     }
 
+    // ورود و خروج نرم و حذف زیرهای تیز تا گوش اذیت نشود
     private fun gen(ms: Int, f: (Float) -> Float): ShortArray {
         val n = SR * ms / 1000
         val d = ShortArray(n)
-        for (i in 0 until n) d[i] = (f(i / SR.toFloat()).coerceIn(-1f, 1f) * 30000f).toInt().toShort()
+        var low = 0f
+        for (i in 0 until n) {
+            low += 0.5f * (f(i / SR.toFloat()) - low)
+            val edge = minOf(1f, i / (SR * 0.0008f), (n - i) / (SR * 0.008f))
+            d[i] = ((low * edge).coerceIn(-1f, 1f) * 24000f).toInt().toShort()
+        }
         return d
     }
 
@@ -60,6 +68,8 @@ object Sfx {
     private fun noise() = rnd.nextFloat() * 2f - 1f
 
     fun init(ctx: Context) {
+        vibrator = ctx.applicationContext.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        settings = ctx.applicationContext.getSharedPreferences("b", Context.MODE_PRIVATE)
         if (ready) return
         val prefs = ctx.getSharedPreferences("b", Context.MODE_PRIVATE)
         enabled = prefs.getBoolean("sound", true)
@@ -67,18 +77,22 @@ object Sfx {
             val dir = ctx.cacheDir
             val files = Array(9) { File(dir, "sfx$it.wav") }
             val pk = packs[prefs.getInt("ballSnd", 0).coerceIn(0, packs.size - 1)]
-            wav(files[CLICK], gen(120) { t -> val e = exp(-t * pk.dec); (sin(2 * PI.toFloat() * pk.f1 * t) * 0.6f + sin(2 * PI.toFloat() * pk.f2 * t) * 0.35f + noise() * pk.nz * exp(-t * 400f)) * e })
-            wav(files[RAIL], gen(170) { t -> val e = exp(-t * pk.rdec); (sin(2 * PI.toFloat() * pk.rf * t) * 0.8f + noise() * pk.rnz * exp(-t * 120f)) * e })
-            wav(files[POCKET], gen(420) { t -> (sin(2 * PI.toFloat() * (120f - t * 120f) * t) * 0.7f * exp(-t * 7f) + noise() * 0.22f * exp(-t * 14f) + (if (t > 0.17f && t < 0.28f) sin(2 * PI.toFloat() * 900f * t) * 0.35f * exp(-(t - 0.17f) * 40f) else 0f)) })
-            wav(files[CUE], gen(90) { t -> val e = exp(-t * 60f); (sin(2 * PI.toFloat() * pk.cf * t) * 0.5f + noise() * 0.6f * exp(-t * 300f)) * e })
-            wav(files[UI], gen(60) { t -> sin(2 * PI.toFloat() * 1100f * t) * exp(-t * 70f) * 0.6f })
-            wav(files[FOUL], gen(380) { t -> sin(2 * PI.toFloat() * (300f - t * 280f) * t) * 0.6f * (1f - t / 0.38f) })
-            wav(files[WIN], gen(700) { t ->
-                val f = when { t < 0.15f -> 523f; t < 0.3f -> 659f; t < 0.45f -> 784f; else -> 1047f }
-                sin(2 * PI.toFloat() * f * t) * 0.5f * exp(-(t % 0.15f) * 6f)
+            val tau = 2 * PI.toFloat()
+            fun tone(f: Float, t: Float) = sin(tau * f * t)
+            wav(files[CLICK], gen(70) { t -> (tone(pk.f1, t) * 0.55f + tone(pk.f2, t) * 0.25f * exp(-t * 150f) + tone(pk.f1 * 0.42f, t) * 0.2f) * exp(-t * pk.dec) + noise() * pk.nz * exp(-t * 900f) })
+            wav(files[RAIL], gen(140) { t -> (tone(pk.rf, t) * 0.65f + tone(pk.rf * 2.3f, t) * 0.18f * exp(-t * 60f)) * exp(-t * pk.rdec) + noise() * pk.rnz * exp(-t * 220f) })
+            var roll = 0f
+            wav(files[POCKET], gen(450) { t ->
+                roll += 0.08f * (noise() - roll)
+                tone(110f, t) * 0.6f * exp(-t * 22f) + roll * 1.4f * exp(-t * 7f) + (if (t > 0.16f) tone(240f, t) * 0.3f * exp(-(t - 0.16f) * 35f) else 0f)
             })
-            wav(files[JAW], gen(80) { t -> val e = exp(-t * 70f); (sin(2 * PI.toFloat() * 1800f * t) * 0.5f + noise() * 0.2f) * e })
-            wav(files[TICK], gen(80) { t -> (sin(2 * PI.toFloat() * 1500f * t) * 0.7f * exp(-t * 85f) + sin(2 * PI.toFloat() * 3000f * t) * 0.25f * exp(-t * 130f)) })
+            wav(files[CUE], gen(90) { t -> (tone(pk.cf, t) * 0.5f + tone(pk.cf * 2.7f, t) * 0.2f * exp(-t * 90f)) * exp(-t * 75f) + noise() * 0.25f * exp(-t * 600f) })
+            wav(files[UI], gen(45) { t -> tone(660f, t) * 0.35f * exp(-t * 90f) })
+            wav(files[FOUL], gen(320) { t -> tone(220f - t * 120f, t) * 0.4f * exp(-t * 6f) })
+            fun bell(f: Float, t: Float) = if (t < 0f) 0f else (tone(f, t) + 0.25f * tone(f * 2f, t)) * exp(-t * 7f)
+            wav(files[WIN], gen(900) { t -> (bell(523f, t) + bell(659f, t - 0.13f) + bell(784f, t - 0.26f) + bell(1047f, t - 0.39f)) * 0.22f })
+            wav(files[JAW], gen(70) { t -> tone(780f, t) * 0.4f * exp(-t * 90f) + noise() * 0.1f * exp(-t * 500f) })
+            wav(files[TICK], gen(50) { t -> tone(950f, t) * 0.4f * exp(-t * 110f) })
             val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
             val sp = SoundPool.Builder().setMaxStreams(10).setAudioAttributes(attrs).build()
             for (i in 0 until 9) ids[i] = sp.load(files[i].absolutePath, 1)
@@ -96,7 +110,20 @@ object Sfx {
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ play(CLICK, 1f, 1f) }, 400)
     }
 
+    // لرزش کوتاه برای ضربه، جیب، خطا، برد و ثانیه‌های آخر
+    private fun buzz(type: Int, vol: Float) {
+        if (settings?.getBoolean("vibe", true) != true) return
+        val ms = when (type) { CUE -> 12L + (vol * 25).toLong(); POCKET -> 45L; FOUL -> 180L; WIN -> 350L; TICK -> 15L; else -> return }
+        val game = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build()
+        @Suppress("DEPRECATION")
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(android.os.VibrationEffect.createOneShot(ms, 255), game)
+            else vibrator?.vibrate(ms)
+        }
+    }
+
     fun play(type: Int, vol: Float = 1f, rate: Float = 1f) {
+        buzz(type, vol.coerceIn(0f, 1f))
         if (!enabled || !ready) return
         val v = vol.coerceIn(0.05f, 1f)
         pool?.play(ids[type], v, v, 1, 0, rate.coerceIn(0.5f, 2f))

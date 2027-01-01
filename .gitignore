@@ -4,3 +4,8 @@ local.properties
 *.iml
 .idea/
 app/private.keystore
+*.jks
+app/private*.keystore
+key.properties
+.env*
+*.bin
