@@ -626,12 +626,29 @@ class GameView(
         if (v != null && v.size == 3) v.toFloatArray() else floatArrayOf(0f, 0f, 1f)
     }
 
-    private fun base(i: Int): android.graphics.RectF = when (i) {
-        0 -> android.graphics.RectF(pbX - pbW * 0.6f, pbT - height * 0.08f, pbX + pbW * 1.6f, pbB + height * 0.08f)
-        1 -> android.graphics.RectF(wgX - wgR * 1.25f, wgY - wgR * 1.35f, wgX + wgR * 1.25f, wgY + wgR * 1.25f)
-        2 -> android.graphics.RectF(chL, chT, chR, chB)
-        else -> android.graphics.RectF(fsL, fsT, fsR, if (mode == 1) fsB + talkU * 2.5f else fsB)
+    private fun base(i: Int): android.graphics.RectF {
+        val w = width.toFloat(); val h = height.toFloat()
+        val cw = w * 0.30f; val m = top * 0.10f; val ph = top * 0.34f
+        val center = w - 2 * cw - 6 * m; val pw = min(center * 0.46f, top * 2.2f)
+        fun r(l: Float, t: Float, rr: Float, b: Float) = android.graphics.RectF(l, t, rr, b)
+        return when (i) {
+            0 -> r(pbX - pbW * 0.6f, pbT - h * 0.08f, pbX + pbW * 1.6f, pbB + h * 0.08f)
+            1 -> r(wgX - wgR * 1.25f, wgY - wgR * 1.35f, wgX + wgR * 1.25f, wgY + wgR * 1.25f)
+            2 -> r(chL, chT, chR, chB)
+            3 -> r(fsL, fsT, fsR, fsB)
+            4 -> r(m, m, m + cw, m + top * 0.8f)
+            5 -> r(w - m - cw, m, w - m, m + top * 0.8f)
+            6 -> if (full) { val fw = min(w * 0.5f, h * 1.1f); r((w - fw) / 2, h * 0.012f, (w + fw) / 2, h * 0.067f) }
+                 else r((w - pw) / 2, m, (w + pw) / 2, m + ph)
+            7 -> r(w / 2 - center * 0.49f, m * 1.6f + ph, w / 2 + center * 0.49f, m * 1.6f + ph * 2.05f)
+            8 -> android.graphics.RectF(exitRect)
+            9 -> r(w * 0.05f, h - bot * 0.96f, w * 0.95f, h - bot * 0.06f)
+            else -> r(fsL, fsB + talkU * 0.15f, fsR, fsB + talkU * 2.5f)
+        }
     }
+
+    // در تمام صفحه کارت‌ها، متن وضعیت و نوار توپ‌ها وجود ندارند
+    private fun present(i: Int) = (!full || i !in intArrayOf(4, 5, 7, 9)) && (i != 10 || mode == 1 || editHud)
 
     private fun shown(i: Int): android.graphics.RectF {
         val b = base(i); val p = place(i)
@@ -664,11 +681,12 @@ class GameView(
                 when (button) {
                     0 -> p[2] = (p[2] - 0.1f).coerceAtLeast(0.6f)
                     1 -> p[2] = (p[2] + 0.1f).coerceAtMost(1.8f)
-                    2 -> for (i in 0..3) { place(i).let { it[0] = 0f; it[1] = 0f; it[2] = 1f }; save(i) }
+                    2 -> for (i in 0..10) { place(i).let { it[0] = 0f; it[1] = 0f; it[2] = 1f }; save(i) }
                     3 -> toggleFull()
                     4 -> (context as? android.app.Activity)?.finish()
                     else -> {
-                        val hit = (3 downTo 0).firstOrNull { shown(it).contains(x, y) } ?: return
+                        // کوچک‌ترین بخشِ زیر انگشت انتخاب می‌شود
+                        val hit = (0..10).filter { present(it) && shown(it).contains(x, y) }.minByOrNull { shown(it).width() * shown(it).height() } ?: return
                         sel = hit; dragging = true; dragX = x; dragY = y
                     }
                 }
@@ -687,7 +705,8 @@ class GameView(
     private fun drawEditor(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        for (i in 0..3) {
+        for (i in 0..10) {
+            if (!present(i)) continue
             p.style = android.graphics.Paint.Style.STROKE
             p.strokeWidth = if (i == sel) 8f else 3f
             p.color = if (i == sel) 0xFFFFD54F.toInt() else 0xAAFFFFFF.toInt()
@@ -720,7 +739,7 @@ class GameView(
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) chatOpen = false
             return true
         }
-        if (mode == 1 && e.actionMasked == MotionEvent.ACTION_DOWN && talkRect.contains(mx(3, e.x), my(3, e.y))) {
+        if (mode == 1 && e.actionMasked == MotionEvent.ACTION_DOWN && talkRect.contains(mx(10, e.x), my(10, e.y))) {
             talking = true; onTalk?.invoke(true); return true
         }
         if (talking) {
@@ -730,8 +749,8 @@ class GameView(
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             callDown = when {
                 callRect.contains(e.x, e.y) -> 1
-                exitRect.contains(e.x, e.y) -> 3
-                mode == 1 && muteRect.contains(mx(3, e.x), my(3, e.y)) -> 2
+                exitRect.contains(mx(8, e.x), my(8, e.y)) -> 3
+                mode == 1 && muteRect.contains(mx(10, e.x), my(10, e.y)) -> 2
                 else -> 0
             }
             if (callDown != 0) return true
@@ -739,8 +758,8 @@ class GameView(
         if (callDown != 0) {
             if (e.actionMasked == MotionEvent.ACTION_UP) {
                 if (callDown == 1 && callRect.contains(e.x, e.y)) onCallTap?.invoke()
-                if (callDown == 2 && muteRect.contains(mx(3, e.x), my(3, e.y))) onMuteTap?.invoke()
-                if (callDown == 3 && exitRect.contains(e.x, e.y)) onExitTap?.invoke()
+                if (callDown == 2 && muteRect.contains(mx(10, e.x), my(10, e.y))) onMuteTap?.invoke()
+                if (callDown == 3 && exitRect.contains(mx(8, e.x), my(8, e.y))) onExitTap?.invoke()
                 callDown = 0
             } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) callDown = 0
             return true
@@ -1349,7 +1368,6 @@ class GameView(
             c.drawLine(cx, cy, cx, cy - sy * k * d, p)
         }
         fitText(c, if (full) "حالت عادی" else "تمام صفحه", (ix + fsR) / 2 + bh * 0.2f, iy, (fsR - ix) - bh * 0.7f, bh * 0.4f, Color.WHITE)
-        if (mode == 1) moved(c, 3) { drawTalk(c) }
     }
 
     private fun drawTalk(c: Canvas) {
@@ -1405,41 +1423,49 @@ class GameView(
             // حالت تمام صفحه: فقط یک نوار کوچک وضعیت روی لبه‌ی بالای میز
             val ph = h * 0.055f; val pw = min(w * 0.5f, h * 1.1f)
             val py = h * 0.012f
-            panel(c, cx - pw / 2, py, cx + pw / 2, py + ph, ph * 0.3f, 0xFF40C4FF.toInt(), 0xCC0C1D45.toInt(), 0xCC050C26.toInt())
-            val line = if (t.isEmpty()) timerTxt else "$timerTxt  |  $t"
-            fitText(c, line, cx, py + ph / 2, pw * 0.94f, ph * 0.5f, 0xFFFFE082.toInt())
+            moved(c, 6) {
+                panel(c, cx - pw / 2, py, cx + pw / 2, py + ph, ph * 0.3f, 0xFF40C4FF.toInt(), 0xCC0C1D45.toInt(), 0xCC050C26.toInt())
+                val line = if (t.isEmpty()) timerTxt else "$timerTxt  |  $t"
+                fitText(c, line, cx, py + ph / 2, pw * 0.94f, ph * 0.5f, 0xFFFFE082.toInt())
+            }
             val bch = h * 0.115f
             drawChatBubble(c, 0, cx - pw / 2, py + ph - bch, pw, bch)
             drawChatBubble(c, 1, cx - pw / 2, py + ph - bch, pw, bch)
             moved(c, 2) { drawChatBox(c) }
             moved(c, 3) { drawFsButton(c) }
+            if (mode == 1 || editHud) moved(c, 10) { drawTalk(c) }
             drawCallButtons(c, cx - pw / 2, cx + pw / 2, py, ph, (w - pw) / 2)
             return
         }
         val cw = w * 0.30f
         val ch = top * 0.80f
         val m = top * 0.10f
-        drawPlayerCard(c, 0, m, m, cw, ch)
-        drawPlayerCard(c, 1, w - m - cw, m, cw, ch)
+        moved(c, 4) { drawPlayerCard(c, 0, m, m, cw, ch) }
+        moved(c, 5) { drawPlayerCard(c, 1, w - m - cw, m, cw, ch) }
         val centerW = w - 2 * cw - 6 * m
         val ph = top * 0.34f
         val pw = min(centerW * 0.46f, top * 2.2f)
-        panel(c, cx - pw / 2, m, cx + pw / 2, m + ph, ph * 0.35f, 0xFF40C4FF.toInt())
-        val ccx = cx - pw * 0.30f; val ccy = m + ph / 2; val cr = ph * 0.24f
-        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = 0xFFE0F7FA.toInt()
-        c.drawCircle(ccx, ccy, cr, p)
-        c.drawLine(ccx, ccy, ccx, ccy - cr * 0.65f, p); c.drawLine(ccx, ccy, ccx + cr * 0.5f, ccy, p)
-        fitText(c, timerTxt, cx + pw * 0.08f, ccy, pw * 0.58f, ph * 0.5f, Color.WHITE)
-        if (t.isNotEmpty()) {
-            val my = m + ph + m * 0.6f
-            val mh = ph * 1.05f
-            val mw = centerW * 0.98f
-            panel(c, cx - mw / 2, my, cx + mw / 2, my + mh, mh * 0.3f, 0xFF40C4FF.toInt())
-            fitText(c, t, cx, my + mh / 2, mw * 0.92f, mh * 0.46f, 0xFFFFE082.toInt())
+        moved(c, 6) {
+            panel(c, cx - pw / 2, m, cx + pw / 2, m + ph, ph * 0.35f, 0xFF40C4FF.toInt())
+            val ccx = cx - pw * 0.30f; val ccy = m + ph / 2; val cr = ph * 0.24f
+            p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = 0xFFE0F7FA.toInt()
+            c.drawCircle(ccx, ccy, cr, p)
+            c.drawLine(ccx, ccy, ccx, ccy - cr * 0.65f, p); c.drawLine(ccx, ccy, ccx + cr * 0.5f, ccy, p)
+            fitText(c, timerTxt, cx + pw * 0.08f, ccy, pw * 0.58f, ph * 0.5f, Color.WHITE)
         }
-        drawBallBar(c)
+        moved(c, 7) {
+            if (t.isNotEmpty()) {
+                val my = m + ph + m * 0.6f
+                val mh = ph * 1.05f
+                val mw = centerW * 0.98f
+                panel(c, cx - mw / 2, my, cx + mw / 2, my + mh, mh * 0.3f, 0xFF40C4FF.toInt())
+                fitText(c, t, cx, my + mh / 2, mw * 0.92f, mh * 0.46f, 0xFFFFE082.toInt())
+            }
+        }
+        moved(c, 9) { drawBallBar(c) }
         moved(c, 2) { drawChatBox(c) }
         moved(c, 3) { drawFsButton(c) }
+            if (mode == 1 || editHud) moved(c, 10) { drawTalk(c) }
         drawCallButtons(c, cx - pw / 2, cx + pw / 2, m, ph, (centerW - pw) / 2)
     }
 
@@ -1447,8 +1473,10 @@ class GameView(
     private fun drawCallButtons(c: Canvas, left: Float, right: Float, t: Float, bh: Float, room: Float) {
         val gap = bh * 0.3f
         exitRect.set(left - gap - bh, t, left - gap, t + bh)
-        panel(c, exitRect.left, t, exitRect.right, t + bh, bh * 0.35f, 0xFFFF5252.toInt())
-        fitText(c, "✕", exitRect.centerX(), exitRect.centerY(), bh * 0.7f, bh * 0.55f, Color.WHITE)
+        moved(c, 8) {
+            panel(c, exitRect.left, t, exitRect.right, t + bh, bh * 0.35f, 0xFFFF5252.toInt())
+            fitText(c, "✕", exitRect.centerX(), exitRect.centerY(), bh * 0.7f, bh * 0.55f, Color.WHITE)
+        }
     }
 
     private fun drawBanner(c: Canvas) {
