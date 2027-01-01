@@ -305,14 +305,20 @@ class HubActivity : Activity() {
         fun send(answer: String) {
             Online.call("/vote?guest=${guest()}&id=${x.getString("id")}&a=${android.net.Uri.encode(answer)}", null, null) { j, _ ->
                 if (j == null) android.widget.Toast.makeText(this, "ثبت نشد؛ دوباره تلاش کن", android.widget.Toast.LENGTH_SHORT).show()
-                else { box.removeAllViews(); text("✅ رأی شما ثبت شد. سپاس!") }
+                else {
+                    box.removeAllViews()
+                    text("📊 " + x.getString("q"))
+                    val counts = j.optJSONArray("counts")
+                    if (counts != null && counts.length() > 0) for (i in 0 until opts.length()) text("${opts.getString(i)}  —  ${counts.optInt(i) * 100 / j.optInt("n").coerceAtLeast(1)}٪")
+                    text("✅ رأی شما ثبت شد. سپاس!")
+                }
             }
         }
         text("📊 " + x.getString("q"))
         if (x.getBoolean("voted")) {
             val counts = x.getJSONArray("counts")
             val n = x.getInt("n").coerceAtLeast(1)
-            for (i in 0 until opts.length()) text("${opts.getString(i)}  —  ${counts.optInt(i) * 100 / n}٪")
+            if (counts.length() > 0) for (i in 0 until opts.length()) text("${opts.getString(i)}  —  ${counts.optInt(i) * 100 / n}٪")
             text("✅ رأی داده‌ای")
         } else if (type == "text") {
             val input = android.widget.EditText(this)

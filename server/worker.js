@@ -8,7 +8,7 @@ export default {
       + '<p>برای بازی آنلاین این اطلاعات روی سرور ذخیره می‌شود: شناسه‌ی تصادفی دستگاه، نام نمایشی، سکه، سطح، جام، بردها، خریدها و در صورت ورود با جیمیل، نشانی ایمیل.</p>'
       + '<p>پرداخت‌ها از طریق کافه‌بازار انجام می‌شود و اطلاعات کارت بانکی به ما نمی‌رسد.</p><p>دوربین فقط برای خواندن کد QR و دسترسی بلوتوث و مکان (در اندرویدهای قدیمی) فقط برای اتصال دو گوشی است.</p>'
       + '<p>این اطلاعات برای تبلیغات فروخته نمی‌شود. برای پرسش یا درخواست درباره‌ی اطلاعات خود، از راه پشتیبانی درج‌شده در صفحه‌ی بازی در بازار تماس بگیرید.</p>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
-    const ok = p === '/play' || p === '/bell' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/join', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend', '/contact', '/card'].includes(p);
+    const ok = p === '/play' || p === '/bell' ? req.headers.get('Upgrade') === 'websocket' : ['/board', '/news', '/me', '/find', '/join', '/online', '/admin', '/admin/post', '/admin/players', '/admin/act', '/account', '/iap', '/price', '/invite', '/friend', '/contact', '/card', '/status', '/vote', '/admin/poll'].includes(p);
     if (!ok) return new Response('Not found', { status: 404 });
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
@@ -456,14 +456,15 @@ export class Hub {
   async polls(guest) {
     const out = [];
     for (const x of (await this.state.storage.get('polls')) || []) {
+      if (x.active === false) continue;
       const voted = !!(await this.state.storage.get('v:' + x.id + ':' + guest));
-      out.push({ id: x.id, q: x.q, type: x.type, opts: x.opts, voted, n: x.n, counts: voted ? x.counts : [] });
+      out.push({ id: x.id, q: x.q, type: x.type, opts: x.opts, voted, n: x.n, counts: voted && x.show !== false ? x.counts : [] });
     }
     return out;
   }
   async vote(q) {
     const db = this.state.storage, guest = q.get('guest') || '', all = (await db.get('polls')) || [], x = all.find(p => p.id === q.get('id'));
-    if (!x || !(await db.get('p:' + guest))) return new Response('bad', { status: 400 });
+    if (!x || x.active === false || !(await db.get('p:' + guest))) return new Response('bad', { status: 400 });
     const k = 'v:' + x.id + ':' + guest;
     if (await db.get(k)) return Response.json({ ok: true });
     const a = String(q.get('a') || '').slice(0, 300);
@@ -475,7 +476,7 @@ export class Hub {
     }
     x.n++;
     await db.put('polls', all); await db.put(k, 1);
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, n: x.n, counts: x.show !== false ? x.counts : [] });
   }
   async adminPoll(req) {
     if (!this.admin(req)) return new Response('denied', { status: 401 });
@@ -484,12 +485,13 @@ export class Hub {
     if (req.method === 'POST') {
       const v = await req.json();
       if (v.del) all = all.filter(x => x.id !== v.del);
+      else if (v.id) { const x = all.find(y => y.id === v.id); if (x) { if ('active' in v) x.active = !!v.active; if ('show' in v) x.show = !!v.show; } }
       else {
         const type = ['single', 'multi', 'yesno', 'stars', 'emoji', 'text'].includes(v.type) ? v.type : 'single', q = String(v.q || '').trim().slice(0, 200);
         const fixed = { yesno: ['👍 بله', '👎 خیر'], stars: ['★', '★★', '★★★', '★★★★', '★★★★★'], emoji: ['😍', '🙂', '😐', '🙁'], text: [] };
         const opts = fixed[type] || String(v.opts || '').split('\n').map(s => s.trim().slice(0, 60)).filter(Boolean).slice(0, 8);
         if (!q || (type !== 'text' && opts.length < 2)) return new Response('bad', { status: 400 });
-        all = [{ id: crypto.randomUUID().slice(0, 8), q, type, opts, counts: opts.map(() => 0), texts: [], n: 0 }, ...all].slice(0, 10);
+        all = [{ id: crypto.randomUUID().slice(0, 8), q, type, opts, counts: opts.map(() => 0), texts: [], n: 0, active: true, show: v.show !== false }, ...all].slice(0, 10);
         const d = (await db.get('news')) || { news: [], week: '', month: '' };
         d.news = [{ t: Date.now(), text: '📊 نظرسنجی تازه: ' + q }, ...d.news].slice(0, 20);
         await db.put('news', d);
